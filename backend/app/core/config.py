@@ -17,6 +17,8 @@ class Settings(BaseSettings):
     database_url: str = (
         "postgresql://cuidaimed:cuidaimed_dev_password@localhost:5432/cuidaimed?schema=public"
     )
+    # Somente para preview local quando PostgreSQL/Docker não estiverem instalados
+    dev_inmemory_db: bool = False
 
     jwt_secret_key: str = (
         "dev-jwt-secret-key-trocar-em-producao-com-32-caracteres"

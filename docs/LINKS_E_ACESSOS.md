@@ -77,15 +77,28 @@ Copie `.env.example` para `.env` na raiz antes de iniciar. Em produção, **subs
 | `BACKEND_CORS_ORIGINS` | Origens liberadas no CORS (separadas por vírgula) | `http://localhost:3000` |
 | `NEXT_PUBLIC_API_URL` | URL base da API consumida pelo navegador | `http://localhost:8000/api/v1` |
 | `NEXT_PUBLIC_APP_URL` | URL pública do frontend usada para gerar links/QR de receitas (`RN-55`) | `http://localhost:3000` |
+| `DEV_INMEMORY_DB` | Modo opcional de preview local em memória com seed automático (quando Docker/PostgreSQL não estiverem instalados; **nunca usar em produção**) | `false` |
 
 ---
 
 ## 5. Comandos Rápidos
 
-### Subir tudo com Docker Compose
+### Subir tudo com Docker Compose (Recomendado — PostgreSQL 16 + Prisma)
 ```bash
 cp .env.example .env
 docker compose up --build
+```
+
+### Preview local rápido sem Docker/PostgreSQL (`DEV_INMEMORY_DB=true`)
+```powershell
+# Terminal 1 — Backend (:8000) com seed automático em memória
+cd backend
+$env:DEV_INMEMORY_DB="true"
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8000
+
+# Terminal 2 — Frontend (:3000 ou :3001 caso a 3000 esteja ocupada)
+cd frontend
+npm run dev
 ```
 
 ### Encerrar e limpar volumes locais (se desejar resetar o banco)
