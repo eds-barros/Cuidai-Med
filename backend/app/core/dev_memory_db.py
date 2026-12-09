@@ -160,6 +160,11 @@ class InMemoryPrisma:
             "doctor",
             {"userId": None, "phone": None, "isActive": True, "deactivatedAt": None},
         )
+        self.specialty = InMemoryTable(
+            self,
+            "specialty",
+            {"isActive": True, "deactivatedAt": None},
+        )
         self.clinicdoctor = InMemoryTable(
             self,
             "clinicdoctor",

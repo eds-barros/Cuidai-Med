@@ -59,6 +59,16 @@ export interface ClinicMember {
   created_at: string;
 }
 
+export interface Specialty {
+  id: string;
+  clinic_id: string;
+  name: string;
+  is_active: boolean;
+  deactivated_at: string | null;
+  doctors_count: number;
+  created_at: string;
+}
+
 export interface Doctor {
   id: string;
   account_id: string;

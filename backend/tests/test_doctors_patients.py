@@ -173,3 +173,84 @@ async def test_patients_cpf_validation_encryption_duplicate_block_and_inactivati
     assert deact.status_code == 200
     assert deact.json()["is_active"] is False
     assert len(fake_db.patient.rows) == 1
+
+
+@pytest.mark.asyncio
+async def test_specialties_defaults_crud_duplicate_block_and_inactivation(client):
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "account_name": "Clínica Especialidades",
+            "clinic_name": "Clínica Especialidades",
+            "user_name": "Gestor",
+            "email": "gestor@espec.com.br",
+            "password": "SenhaForte@123",
+        },
+    )
+    token = reg.json()["access_token"]
+    clinic_id = reg.json()["user"]["clinics"][0]["clinic_id"]
+    headers = auth_headers(token, clinic_id)
+
+    # Especialidades padrão já vêm pré-cadastradas na criação da clínica
+    initial = await client.get("/api/v1/specialties", headers=headers)
+    assert initial.status_code == 200
+    names = {s["name"] for s in initial.json()}
+    assert {"Cardiologia", "Clínica Médica", "Pediatria", "Dermatologia"}.issubset(names)
+
+    # Cadastra nova especialidade
+    created = await client.post(
+        "/api/v1/specialties",
+        headers=headers,
+        json={"name": "Nutrologia"},
+    )
+    assert created.status_code == 201
+    spec_id = created.json()["id"]
+    assert created.json()["name"] == "Nutrologia"
+
+    # Bloqueia duplicidade insensível a maiúsculas/acentos
+    dup = await client.post(
+        "/api/v1/specialties",
+        headers=headers,
+        json={"name": "  nutrologia  "},
+    )
+    assert dup.status_code == 409
+
+    # Secretária não pode cadastrar especialidade (RBAC)
+    await client.post(
+        "/api/v1/clinics/current/members",
+        headers=headers,
+        json={
+            "name": "Recepção",
+            "email": "sec@espec.com.br",
+            "password": "SenhaForte@123",
+            "role": "SECRETARIA",
+        },
+    )
+    sec_tok = (
+        await client.post(
+            "/api/v1/auth/login",
+            json={"email": "sec@espec.com.br", "password": "SenhaForte@123"},
+        )
+    ).json()["access_token"]
+    forbidden = await client.post(
+        "/api/v1/specialties",
+        headers=auth_headers(sec_tok, clinic_id),
+        json={"name": "Alergologia"},
+    )
+    assert forbidden.status_code == 403
+
+    # Inativação (RN-03: sem exclusão física)
+    deact = await client.delete(f"/api/v1/specialties/{spec_id}", headers=headers)
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+
+    # Reativação via PATCH
+    react = await client.patch(
+        f"/api/v1/specialties/{spec_id}",
+        headers=headers,
+        json={"is_active": True, "name": "Nutrologia Clínica"},
+    )
+    assert react.status_code == 200
+    assert react.json()["is_active"] is True
+    assert react.json()["name"] == "Nutrologia Clínica"
+

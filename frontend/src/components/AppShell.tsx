@@ -10,6 +10,7 @@ import {
   LogOut,
   Menu,
   Stethoscope,
+  Tags,
   Users,
   X,
 } from "lucide-react";
@@ -26,6 +27,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/agenda", label: "Agenda", icon: CalendarDays, visible: true },
     { href: "/pacientes", label: "Pacientes", icon: Users, visible: true },
     { href: "/medicos", label: "Médicos", icon: Stethoscope, visible: true },
+    { href: "/especialidades", label: "Especialidades", icon: Tags, visible: true },
     { href: "/receitas", label: "Receitas", icon: FileSignature, visible: true },
     {
       href: "/clinica",

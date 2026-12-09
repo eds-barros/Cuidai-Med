@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.audit import record_audit
 from app.core.database import get_db
+from app.core.specialties_defaults import seed_default_specialties_for_clinic
 from app.core.security import (
     ClinicContext,
     get_clinic_context,
@@ -75,6 +76,7 @@ async def create_clinic(
             "reminderHoursBefore": payload.reminder_hours_before,
         }
     )
+    await seed_default_specialties_for_clinic(db, clinic.id)
     await db.clinicmembership.create(
         data={
             "clinicId": clinic.id,

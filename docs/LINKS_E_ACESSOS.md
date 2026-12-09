@@ -24,7 +24,8 @@ Ao executar `docker compose up --build`, os serviços ficam disponíveis nos end
 | **Frontend Web (Início)** | http://localhost:3007 | Redireciona | Encaminha para `/agenda` (autenticado) ou `/login` |
 | **Login e Criação de Clínica** | http://localhost:3007/login | Público | Autenticação JWT e cadastro de nova conta/clínica |
 | **Agenda de Consultas** | http://localhost:3007/agenda | Todos os perfis | Visão Dia/Semana, filtro por médico/clínica, confirmação manual e lembretes |
-| **Cadastro de Médicos** | http://localhost:3007/medicos | Todos (`GESTOR` edita) | CRM/UF único, vínculo multi-clínica e horários de atendimento |
+| **Cadastro de Médicos** | http://localhost:3007/medicos | Todos (`GESTOR` edita) | CRM/UF único, vínculo multi-clínica, filtro por especialidade e horários |
+| **Cadastro de Especialidades** | http://localhost:3007/especialidades | Todos (`GESTOR` edita) | Catálogo de especialidades da clínica (16 pré-cadastradas + novas) |
 | **Cadastro de Pacientes** | http://localhost:3007/pacientes | Todos os perfis | Busca, checagem de duplicidade por CPF e inativação |
 | **Prontuário Eletrônico** | http://localhost:3007/pacientes/{id} | Somente `MEDICO` | Histórico cronológico e versões imutáveis do paciente |
 | **Receitas Digitais** | http://localhost:3007/receitas | Todos (`MEDICO` emite/assina) | Rascunho, assinatura ICP-Brasil, QR Code e retificação |

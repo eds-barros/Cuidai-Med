@@ -8,6 +8,7 @@ from typing import Any
 
 from app.core.crypto import blind_index_cpf, encrypt_json, encrypt_text, mask_cpf
 from app.core.security import hash_password
+from app.core.specialties_defaults import seed_default_specialties_for_clinic
 from app.routers.prescriptions import _compute_canonical_hash, _generate_verification_code
 from app.services.signature.base import SignatureRequest
 from app.services.signature.factory import get_signature_provider
@@ -45,6 +46,9 @@ async def seed_with_db(db: Any) -> None:
             "reminderHoursBefore": 24,
         }
     )
+
+    await seed_default_specialties_for_clinic(db, clinic_sp.id)
+    await seed_default_specialties_for_clinic(db, clinic_campinas.id)
 
     # Usuários dos 3 perfis mínimos (RN-11)
     gestor = await db.user.create(

@@ -1,7 +1,9 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Clock, Filter, Link2, Stethoscope, UserMinus, UserPlus } from "lucide-react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { Clock, Filter, Link2, Plus, Stethoscope, Tags, UserMinus, UserPlus } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -9,18 +11,19 @@ import {
   BRAZILIAN_UFS,
   formatPhoneInput,
   formatWorkingDays,
-  MEDICAL_SPECIALTIES,
   WEEKDAYS_PT,
 } from "@/lib/formatters";
-import type { Doctor } from "@/lib/types";
+import type { Doctor, Specialty } from "@/lib/types";
 
-const CUSTOM_SPECIALTY_VALUE = "__OUTRA__";
+function MedicosContent() {
+  const searchParams = useSearchParams();
+  const initialSpec = searchParams.get("especialidade") ?? "";
 
-export default function MedicosPage() {
   const { activeClinicId, role, user } = useAuth();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [accountDoctors, setAccountDoctors] = useState<Doctor[]>([]);
-  const [selectedSpecialty, setSelectedSpecialty] = useState<string>("");
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string>(initialSpec);
   const [includeInactive, setIncludeInactive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -30,8 +33,9 @@ export default function MedicosPage() {
   const [name, setName] = useState("");
   const [crm, setCrm] = useState("");
   const [crmUf, setCrmUf] = useState("SP");
-  const [specialtyChoice, setSpecialtyChoice] = useState<string>("Clínica Médica");
-  const [customSpecialty, setCustomSpecialty] = useState("");
+  const [specialtyChoice, setSpecialtyChoice] = useState<string>("");
+  const [inlineNewSpecOpen, setInlineNewSpecOpen] = useState(false);
+  const [inlineNewSpecName, setInlineNewSpecName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -48,14 +52,24 @@ export default function MedicosPage() {
   const [scheduleTarget, setScheduleTarget] = useState<Doctor | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  useEffect(() => {
+    if (initialSpec) {
+      setSelectedSpecialty(initialSpec);
+    }
+  }, [initialSpec]);
+
   const loadDoctors = useCallback(async () => {
     if (!activeClinicId) return;
     setLoading(true);
     try {
-      const data = await apiFetch<Doctor[]>(
-        `/doctors?include_inactive=${includeInactive ? "true" : "false"}`
-      );
-      setDoctors(data);
+      const [docsData, specsData] = await Promise.all([
+        apiFetch<Doctor[]>(
+          `/doctors?include_inactive=${includeInactive ? "true" : "false"}`
+        ),
+        apiFetch<Specialty[]>("/specialties"),
+      ]);
+      setDoctors(docsData);
+      setSpecialties(specsData);
       if (role === "GESTOR") {
         const allAccount = await apiFetch<Doctor[]>("/doctors/account");
         setAccountDoctors(allAccount.filter((d) => !d.clinic_link_active));
@@ -74,15 +88,18 @@ export default function MedicosPage() {
     void loadDoctors();
   }, [loadDoctors]);
 
-  // Especialidades presentes na clínica com contagem de médicos
+  // Une especialidades cadastradas na clínica + qualquer especialidade já presente nos médicos
   const specialtySummary = useMemo(() => {
     const counts = new Map<string, number>();
+    for (const spec of specialties) {
+      counts.set(spec.name.trim(), 0);
+    }
     for (const doc of doctors) {
       const spec = doc.specialty.trim();
       counts.set(spec, (counts.get(spec) ?? 0) + 1);
     }
     return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
-  }, [doctors]);
+  }, [specialties, doctors]);
 
   // Médicos filtrados pela especialidade selecionada e agrupados por especialidade
   const groupedDoctors = useMemo(() => {
@@ -108,12 +125,31 @@ export default function MedicosPage() {
     );
   };
 
-  const resolvedSpecialty =
-    specialtyChoice === CUSTOM_SPECIALTY_VALUE ? customSpecialty.trim() : specialtyChoice;
+  const handleQuickCreateSpecialty = async () => {
+    if (!inlineNewSpecName.trim()) return;
+    setFeedback(null);
+    try {
+      const created = await apiFetch<Specialty>("/specialties", {
+        method: "POST",
+        body: { name: inlineNewSpecName.trim() },
+      });
+      setSpecialties((prev) =>
+        [...prev, created].sort((a, b) => a.name.localeCompare(b.name, "pt-BR"))
+      );
+      setSpecialtyChoice(created.name);
+      setInlineNewSpecName("");
+      setInlineNewSpecOpen(false);
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao cadastrar especialidade.",
+      });
+    }
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!resolvedSpecialty) return;
+    if (!specialtyChoice) return;
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -123,7 +159,7 @@ export default function MedicosPage() {
           name,
           crm,
           crm_uf: crmUf,
-          specialty: resolvedSpecialty,
+          specialty: specialtyChoice,
           email,
           phone: phone || undefined,
           password: password || undefined,
@@ -138,8 +174,6 @@ export default function MedicosPage() {
       setCreateOpen(false);
       setName("");
       setCrm("");
-      setSpecialtyChoice("Clínica Médica");
-      setCustomSpecialty("");
       setEmail("");
       setPhone("");
       setPassword("");
@@ -243,6 +277,19 @@ export default function MedicosPage() {
     }
   };
 
+  const openCreateModal = () => {
+    setSpecialtyChoice(
+      selectedSpecialty || specialties[0]?.name || "Clínica Médica"
+    );
+    setInlineNewSpecOpen(false);
+    setInlineNewSpecName("");
+    setSlotMinutes(30);
+    setWorkingDays([1, 2, 3, 4, 5]);
+    setWorkStart("08:00");
+    setWorkEnd("18:00");
+    setCreateOpen(true);
+  };
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -253,37 +300,40 @@ export default function MedicosPage() {
           </p>
         </div>
 
-        {role === "GESTOR" && (
-          <div className="flex flex-wrap gap-2">
-            {accountDoctors.length > 0 && (
-              <button
-                type="button"
-                onClick={() => {
-                  setLinkDoctorId(accountDoctors[0]?.id ?? "");
-                  setLinkOpen(true);
-                }}
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-              >
-                <Link2 className="h-4 w-4" aria-hidden="true" />
-                Vincular existente
-              </button>
-            )}
+        <div className="flex flex-wrap gap-2">
+          <Link
+            href="/especialidades"
+            className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Tags className="h-4 w-4" aria-hidden="true" />
+            Gerenciar especialidades
+          </Link>
+
+          {role === "GESTOR" && accountDoctors.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                setSlotMinutes(30);
-                setWorkingDays([1, 2, 3, 4, 5]);
-                setWorkStart("08:00");
-                setWorkEnd("18:00");
-                setCreateOpen(true);
+                setLinkDoctorId(accountDoctors[0]?.id ?? "");
+                setLinkOpen(true);
               }}
+              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              <Link2 className="h-4 w-4" aria-hidden="true" />
+              Vincular existente
+            </button>
+          )}
+
+          {role === "GESTOR" && (
+            <button
+              type="button"
+              onClick={openCreateModal}
               className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
             >
               <UserPlus className="h-4 w-4" aria-hidden="true" />
               Novo médico
             </button>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Filtro por Especialidade (select + chips rápidos) */}
@@ -301,7 +351,7 @@ export default function MedicosPage() {
               id="specialty-filter"
               value={selectedSpecialty}
               onChange={(e) => setSelectedSpecialty(e.target.value)}
-              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:min-w-[240px]"
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:min-w-[260px]"
             >
               <option value="">Todas as especialidades ({doctors.length})</option>
               {specialtySummary.map(([spec, count]) => (
@@ -337,21 +387,23 @@ export default function MedicosPage() {
             >
               Todas ({doctors.length})
             </button>
-            {specialtySummary.map(([spec, count]) => (
-              <button
-                key={spec}
-                type="button"
-                onClick={() => setSelectedSpecialty(spec)}
-                aria-pressed={selectedSpecialty === spec}
-                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
-                  selectedSpecialty === spec
-                    ? "border-brand-600 bg-brand-600 text-white"
-                    : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"
-                }`}
-              >
-                {spec} ({count})
-              </button>
-            ))}
+            {specialtySummary
+              .filter(([, count]) => count > 0 || selectedSpecialty !== "")
+              .map(([spec, count]) => (
+                <button
+                  key={spec}
+                  type="button"
+                  onClick={() => setSelectedSpecialty(spec)}
+                  aria-pressed={selectedSpecialty === spec}
+                  className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                    selectedSpecialty === spec
+                      ? "border-brand-600 bg-brand-600 text-white"
+                      : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"
+                  }`}
+                >
+                  {spec} ({count})
+                </button>
+              ))}
           </div>
         )}
       </section>
@@ -376,7 +428,7 @@ export default function MedicosPage() {
       ) : groupedDoctors.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
           {selectedSpecialty
-            ? `Nenhum médico encontrado na especialidade "${selectedSpecialty}".`
+            ? `Nenhum médico cadastrado ainda na especialidade "${selectedSpecialty}".`
             : "Nenhum médico ativo vinculado a esta clínica."}
         </div>
       ) : (
@@ -522,32 +574,53 @@ export default function MedicosPage() {
           </div>
 
           <div>
-            <label htmlFor="doc-specialty" className="block text-sm font-medium text-slate-700">
-              Especialidade *
-            </label>
+            <div className="flex items-center justify-between">
+              <label htmlFor="doc-specialty" className="block text-sm font-medium text-slate-700">
+                Especialidade *
+              </label>
+              <button
+                type="button"
+                onClick={() => setInlineNewSpecOpen((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 hover:underline"
+              >
+                <Plus className="h-3 w-3" aria-hidden="true" />
+                Nova especialidade
+              </button>
+            </div>
+
             <select
               id="doc-specialty"
+              required
               value={specialtyChoice}
               onChange={(e) => setSpecialtyChoice(e.target.value)}
               className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
             >
-              {MEDICAL_SPECIALTIES.map((spec) => (
-                <option key={spec} value={spec}>
-                  {spec}
+              <option value="">Selecione uma especialidade</option>
+              {specialties.map((spec) => (
+                <option key={spec.id} value={spec.name}>
+                  {spec.name}
                 </option>
               ))}
-              <option value={CUSTOM_SPECIALTY_VALUE}>Outra especialidade...</option>
             </select>
-            {specialtyChoice === CUSTOM_SPECIALTY_VALUE && (
-              <input
-                type="text"
-                required
-                aria-label="Informe a especialidade"
-                value={customSpecialty}
-                onChange={(e) => setCustomSpecialty(e.target.value)}
-                placeholder="Digite o nome da especialidade"
-                className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-              />
+
+            {inlineNewSpecOpen && (
+              <div className="mt-2 flex gap-2 rounded-xl border border-brand-200 bg-brand-50/50 p-2.5">
+                <input
+                  type="text"
+                  aria-label="Nome da nova especialidade"
+                  value={inlineNewSpecName}
+                  onChange={(e) => setInlineNewSpecName(e.target.value)}
+                  placeholder="Ex.: Nutrologia, Alergologia"
+                  className="flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleQuickCreateSpecialty()}
+                  className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-brand-700"
+                >
+                  Adicionar
+                </button>
+              </div>
             )}
           </div>
 
@@ -807,5 +880,19 @@ export default function MedicosPage() {
         </form>
       </Modal>
     </div>
+  );
+}
+
+export default function MedicosPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Carregando médicos...
+        </div>
+      }
+    >
+      <MedicosContent />
+    </Suspense>
   );
 }

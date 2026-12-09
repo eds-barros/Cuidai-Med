@@ -27,7 +27,13 @@ import {
   REMINDER_CHANNEL_LABELS,
   toISODateLocal,
 } from "@/lib/formatters";
-import type { Appointment, Doctor, Patient, ReminderDispatchResult } from "@/lib/types";
+import type {
+  Appointment,
+  Doctor,
+  Patient,
+  ReminderDispatchResult,
+  Specialty,
+} from "@/lib/types";
 
 type LayoutMode = "split" | "calendar" | "list";
 
@@ -42,6 +48,7 @@ export default function AgendaPage() {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [monthAppointments, setMonthAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [specialties, setSpecialties] = useState<Specialty[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -79,15 +86,17 @@ export default function AgendaPage() {
         qsMonth.set("specialty", selectedSpecialty);
       }
 
-      const [apptsData, monthData, docsData, patsData] = await Promise.all([
+      const [apptsData, monthData, docsData, specsData, patsData] = await Promise.all([
         apiFetch<Appointment[]>(`/appointments?${qsList.toString()}`),
         apiFetch<Appointment[]>(`/appointments?${qsMonth.toString()}`),
         apiFetch<Doctor[]>("/doctors"),
+        apiFetch<Specialty[]>("/specialties"),
         apiFetch<Patient[]>("/patients"),
       ]);
       setAppointments(apptsData);
       setMonthAppointments(monthData);
       setDoctors(docsData);
+      setSpecialties(specsData);
       setPatients(patsData);
     } catch (err) {
       setFeedback({
@@ -101,12 +110,15 @@ export default function AgendaPage() {
 
   const availableSpecialties = useMemo(() => {
     const counts = new Map<string, number>();
+    for (const s of specialties) {
+      counts.set(s.name.trim(), 0);
+    }
     for (const d of doctors) {
       const spec = d.specialty.trim();
       counts.set(spec, (counts.get(spec) ?? 0) + 1);
     }
     return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
-  }, [doctors]);
+  }, [specialties, doctors]);
 
   const doctorsForSelectedSpecialty = useMemo(() => {
     if (!selectedSpecialty) return doctors;

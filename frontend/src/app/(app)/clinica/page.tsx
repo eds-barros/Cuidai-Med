@@ -433,6 +433,7 @@ export default function ClinicaPage() {
               <option value="APPOINTMENT">Consulta</option>
               <option value="PATIENT">Paciente</option>
               <option value="DOCTOR">Médico</option>
+              <option value="SPECIALTY">Especialidade</option>
               <option value="CLINIC">Clínica</option>
             </select>
           </div>
