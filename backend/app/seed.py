@@ -1,0 +1,329 @@
+"""Seed idempotente com dados brasileiros realistas para demonstração local."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timedelta, timezone
+
+from prisma import Json, Prisma
+
+from app.core.crypto import blind_index_cpf, encrypt_json, encrypt_text, mask_cpf
+from app.core.security import hash_password
+from app.routers.prescriptions import _compute_canonical_hash, _generate_verification_code
+from app.services.signature.base import SignatureRequest
+from app.services.signature.factory import get_signature_provider
+
+
+async def run_seed() -> None:
+    db = Prisma()
+    await db.connect()
+    try:
+        existing = await db.user.find_unique(where={"email": "gestor@cuidaimed.com.br"})
+        if existing:
+            print("Seed já aplicado anteriormente. Nenhuma alteração necessária.")
+            return
+
+        account = await db.account.create(data={"name": "Grupo Saúde Cuidaí"})
+
+        clinic_sp = await db.clinic.create(
+            data={
+                "accountId": account.id,
+                "name": "Clínica Cuidaí Jardins (SP)",
+                "phone": "(11) 3255-4100",
+                "reminderChannel": "WHATSAPP",
+                "reminderHoursBefore": 24,
+            }
+        )
+        clinic_campinas = await db.clinic.create(
+            data={
+                "accountId": account.id,
+                "name": "Clínica Cuidaí Cambuí (Campinas)",
+                "phone": "(19) 3294-2200",
+                "reminderChannel": "EMAIL",
+                "reminderHoursBefore": 24,
+            }
+        )
+
+        # Usuários dos 3 perfis mínimos (RN-11)
+        gestor = await db.user.create(
+            data={
+                "accountId": account.id,
+                "name": "Fernanda Almeida",
+                "email": "gestor@cuidaimed.com.br",
+                "passwordHash": hash_password("CuidaMed@2026"),
+            }
+        )
+        medico_user = await db.user.create(
+            data={
+                "accountId": account.id,
+                "name": "Dr. Ricardo Mendes",
+                "email": "ricardo.mendes@cuidaimed.com.br",
+                "passwordHash": hash_password("CuidaMed@2026"),
+            }
+        )
+        medica_user = await db.user.create(
+            data={
+                "accountId": account.id,
+                "name": "Dra. Camila Nogueira",
+                "email": "camila.nogueira@cuidaimed.com.br",
+                "passwordHash": hash_password("CuidaMed@2026"),
+            }
+        )
+        secretaria_user = await db.user.create(
+            data={
+                "accountId": account.id,
+                "name": "Juliana Costa",
+                "email": "secretaria@cuidaimed.com.br",
+                "passwordHash": hash_password("CuidaMed@2026"),
+            }
+        )
+
+        for clinic_id in (clinic_sp.id, clinic_campinas.id):
+            await db.clinicmembership.create(
+                data={"clinicId": clinic_id, "userId": gestor.id, "role": "GESTOR"}
+            )
+
+        await db.clinicmembership.create(
+            data={"clinicId": clinic_sp.id, "userId": medico_user.id, "role": "MEDICO"}
+        )
+        await db.clinicmembership.create(
+            data={"clinicId": clinic_campinas.id, "userId": medico_user.id, "role": "MEDICO"}
+        )
+        await db.clinicmembership.create(
+            data={"clinicId": clinic_sp.id, "userId": medica_user.id, "role": "MEDICO"}
+        )
+        await db.clinicmembership.create(
+            data={"clinicId": clinic_sp.id, "userId": secretaria_user.id, "role": "SECRETARIA"}
+        )
+
+        # Médicos (RN-20 a RN-22)
+        dr_ricardo = await db.doctor.create(
+            data={
+                "accountId": account.id,
+                "userId": medico_user.id,
+                "name": "Dr. Ricardo Mendes",
+                "crm": "148920",
+                "crmUf": "SP",
+                "specialty": "Clínica Médica",
+                "email": "ricardo.mendes@cuidaimed.com.br",
+                "phone": "(11) 98123-4567",
+            }
+        )
+        dra_camila = await db.doctor.create(
+            data={
+                "accountId": account.id,
+                "userId": medica_user.id,
+                "name": "Dra. Camila Nogueira",
+                "crm": "173412",
+                "crmUf": "SP",
+                "specialty": "Cardiologia",
+                "email": "camila.nogueira@cuidaimed.com.br",
+                "phone": "(11) 98765-4321",
+            }
+        )
+
+        # Vínculos multi-clínica (RN-22, RN-45)
+        await db.clinicdoctor.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "doctorId": dr_ricardo.id,
+                "defaultSlotMinutes": 30,
+                "workingDays": Json([1, 2, 3, 4, 5]),
+                "workStartTime": "08:00",
+                "workEndTime": "18:00",
+            }
+        )
+        await db.clinicdoctor.create(
+            data={
+                "clinicId": clinic_campinas.id,
+                "doctorId": dr_ricardo.id,
+                "defaultSlotMinutes": 40,
+                "workingDays": Json([2, 4]),
+                "workStartTime": "09:00",
+                "workEndTime": "17:00",
+            }
+        )
+        await db.clinicdoctor.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "doctorId": dra_camila.id,
+                "defaultSlotMinutes": 30,
+                "workingDays": Json([1, 2, 3, 4, 5]),
+                "workStartTime": "08:00",
+                "workEndTime": "17:00",
+            }
+        )
+
+        # Pacientes (RN-30, RN-31, RN-02)
+        cpf_maria = "52998224725"
+        patient_maria = await db.patient.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "name": "Maria Eduarda Oliveira",
+                "cpfEncrypted": encrypt_text(cpf_maria),
+                "cpfHash": blind_index_cpf(clinic_sp.id, cpf_maria),
+                "cpfLast4": cpf_maria[-4:],
+                "birthDate": datetime(1988, 5, 14, tzinfo=timezone.utc),
+                "phone": "(11) 99210-3344",
+                "email": "maria.oliveira@exemplo.com.br",
+            }
+        )
+
+        cpf_joao = "11144477735"
+        patient_joao = await db.patient.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "name": "João Pedro Santos",
+                "cpfEncrypted": encrypt_text(cpf_joao),
+                "cpfHash": blind_index_cpf(clinic_sp.id, cpf_joao),
+                "cpfLast4": cpf_joao[-4:],
+                "birthDate": datetime(1975, 11, 2, tzinfo=timezone.utc),
+                "phone": "(11) 99455-7788",
+                "email": "joao.santos@exemplo.com.br",
+            }
+        )
+
+        # Consultas (uma realizada no passado, uma confirmada hoje/amanhã)
+        brt = timezone(timedelta(hours=-3))
+        now_brt = datetime.now(brt)
+        past_day = (now_brt - timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
+        while past_day.weekday() >= 5:
+            past_day -= timedelta(days=1)
+
+        appt_realizada = await db.appointment.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "doctorId": dr_ricardo.id,
+                "patientId": patient_maria.id,
+                "startTime": past_day.astimezone(timezone.utc),
+                "endTime": (past_day + timedelta(minutes=30)).astimezone(timezone.utc),
+                "status": "REALIZADA",
+                "confirmedAt": (past_day - timedelta(days=1)).astimezone(timezone.utc),
+                "confirmedById": secretaria_user.id,
+                "reminderChannel": "WHATSAPP",
+                "reminderStatus": "ENVIADO",
+                "createdById": secretaria_user.id,
+            }
+        )
+
+        next_day = (now_brt + timedelta(days=1)).replace(hour=14, minute=0, second=0, microsecond=0)
+        while next_day.weekday() >= 5:
+            next_day += timedelta(days=1)
+
+        await db.appointment.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "doctorId": dra_camila.id,
+                "patientId": patient_joao.id,
+                "startTime": next_day.astimezone(timezone.utc),
+                "endTime": (next_day + timedelta(minutes=30)).astimezone(timezone.utc),
+                "status": "CONFIRMADA",
+                "confirmedAt": now_brt.astimezone(timezone.utc),
+                "confirmedById": secretaria_user.id,
+                "confirmationNote": "Confirmado por telefone na recepção",
+                "reminderChannel": "WHATSAPP",
+                "reminderScheduledFor": (next_day - timedelta(hours=24)).astimezone(timezone.utc),
+                "reminderStatus": "PENDENTE",
+                "createdById": secretaria_user.id,
+            }
+        )
+
+        # Prontuário vinculado à consulta realizada (RN-60)
+        rec = await db.medicalrecord.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "patientId": patient_maria.id,
+                "appointmentId": appt_realizada.id,
+                "authorDoctorId": dr_ricardo.id,
+                "currentVersion": 1,
+            }
+        )
+        await db.medicalrecordversion.create(
+            data={
+                "medicalRecordId": rec.id,
+                "versionNumber": 1,
+                "authorUserId": medico_user.id,
+                "contentEncrypted": encrypt_json(
+                    {
+                        "chief_complaint": "Cefaleia tensional há 3 dias.",
+                        "clinical_notes": "PA 120x80 mmHg, FC 72 bpm, afebril, exame neurológico sem alterações.",
+                        "assessment": "Cefaleia tensional primária.",
+                        "plan": "Analgesia sintomática, hidratação e retorno em 15 dias se persistir.",
+                    }
+                ),
+                "changeReason": "Registro inicial da consulta",
+            }
+        )
+
+        # Receita assinada ICP-Brasil Sandbox (RN-50 a RN-55)
+        items = [
+            {
+                "medication": "Dipirona Monoidratada 500mg comprimido",
+                "dosage": "Tomar 1 comprimido por via oral a cada 6 horas se dor ou febre, por até 3 dias.",
+                "quantity": "1 caixa (10 comprimidos)",
+            }
+        ]
+        issued_at = past_day.astimezone(timezone.utc)
+        presc = await db.prescription.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "appointmentId": appt_realizada.id,
+                "doctorId": dr_ricardo.id,
+                "patientId": patient_maria.id,
+                "issuedAt": issued_at,
+                "status": "RASCUNHO",
+                "doctorNameSnapshot": dr_ricardo.name,
+                "doctorCrmSnapshot": dr_ricardo.crm,
+                "doctorCrmUfSnapshot": dr_ricardo.crmUf,
+                "patientNameSnapshot": patient_maria.name,
+                "patientCpfMaskedSnapshot": mask_cpf(cpf_maria),
+                "itemsEncrypted": encrypt_json(items),
+            }
+        )
+        content_hash = _compute_canonical_hash(
+            prescription_id=presc.id,
+            doctor_name=dr_ricardo.name,
+            doctor_crm=dr_ricardo.crm,
+            doctor_crm_uf=dr_ricardo.crmUf,
+            patient_name=patient_maria.name,
+            patient_cpf_masked=mask_cpf(cpf_maria),
+            issued_at=issued_at,
+            items=items,
+        )
+        provider = get_signature_provider()
+        sig = await provider.sign(
+            SignatureRequest(
+                prescription_id=presc.id,
+                content_hash=content_hash,
+                doctor_name=dr_ricardo.name,
+                doctor_crm=dr_ricardo.crm,
+                doctor_crm_uf=dr_ricardo.crmUf,
+                issued_at=issued_at,
+            )
+        )
+        await db.prescription.update(
+            where={"id": presc.id},
+            data={
+                "status": "ASSINADA",
+                "contentHash": content_hash,
+                "verificationCode": _generate_verification_code(),
+                "signatureProvider": sig.provider_name,
+                "signatureExternalId": sig.external_id,
+                "signatureCertificateInfo": sig.certificate_info,
+                "signaturePayload": sig.signature_payload,
+                "signedAt": sig.signed_at,
+            },
+        )
+
+        print("Seed CuidaíMed concluído com sucesso!")
+        print("Usuários demo (senha: CuidaMed@2026):")
+        print("  Gestor:     gestor@cuidaimed.com.br")
+        print("  Médico:     ricardo.mendes@cuidaimed.com.br")
+        print("  Médica:     camila.nogueira@cuidaimed.com.br")
+        print("  Secretária: secretaria@cuidaimed.com.br")
+    finally:
+        await db.disconnect()
+
+
+if __name__ == "__main__":
+    asyncio.run(run_seed())

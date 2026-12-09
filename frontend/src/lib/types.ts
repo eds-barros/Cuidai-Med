@@ -1,0 +1,255 @@
+export type ClinicRole = "GESTOR" | "MEDICO" | "SECRETARIA";
+
+export type AppointmentStatus =
+  | "AGENDADA"
+  | "CONFIRMADA"
+  | "REALIZADA"
+  | "FALTOU"
+  | "CANCELADA";
+
+export type ReminderChannel = "NONE" | "WHATSAPP" | "EMAIL" | "SMS";
+export type ReminderStatus = "NAO_APLICAVEL" | "PENDENTE" | "ENVIADO" | "FALHOU";
+export type PrescriptionStatus = "RASCUNHO" | "ASSINADA" | "SUBSTITUIDA";
+
+export interface ClinicMembershipSummary {
+  clinic_id: string;
+  clinic_name: string;
+  role: ClinicRole;
+  is_active: boolean;
+}
+
+export interface UserProfile {
+  id: string;
+  account_id: string;
+  name: string;
+  email: string;
+  doctor_id: string | null;
+  clinics: ClinicMembershipSummary[];
+}
+
+export interface TokenResponse {
+  access_token: string;
+  refresh_token: string;
+  token_type: string;
+  expires_in: number;
+  user: UserProfile;
+}
+
+export interface Clinic {
+  id: string;
+  account_id: string;
+  name: string;
+  phone: string | null;
+  timezone: string;
+  reminder_channel: ReminderChannel;
+  reminder_hours_before: number;
+  is_active: boolean;
+  deactivated_at: string | null;
+  created_at: string;
+}
+
+export interface ClinicMember {
+  membership_id: string;
+  clinic_id: string;
+  user_id: string;
+  name: string;
+  email: string;
+  role: ClinicRole;
+  is_active: boolean;
+  created_at: string;
+}
+
+export interface Doctor {
+  id: string;
+  account_id: string;
+  user_id: string | null;
+  name: string;
+  crm: string;
+  crm_uf: string;
+  specialty: string;
+  email: string;
+  phone: string | null;
+  is_active: boolean;
+  deactivated_at: string | null;
+  clinic_link_id: string | null;
+  clinic_link_active: boolean | null;
+  default_slot_minutes: number | null;
+  working_days: number[] | null;
+  work_start_time: string | null;
+  work_end_time: string | null;
+  created_at: string;
+}
+
+export interface Patient {
+  id: string;
+  clinic_id: string;
+  name: string;
+  cpf: string;
+  cpf_masked: string;
+  birth_date: string | null;
+  phone: string;
+  email: string | null;
+  is_active: boolean;
+  deactivated_at: string | null;
+  created_at: string;
+}
+
+export interface DuplicateCheckResult {
+  duplicate: boolean;
+  existing_patient: Patient | null;
+}
+
+export interface Appointment {
+  id: string;
+  clinic_id: string;
+  doctor_id: string;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  doctor_specialty: string;
+  patient_id: string;
+  patient_name: string;
+  patient_phone: string;
+  start_time: string;
+  end_time: string;
+  status: AppointmentStatus;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  confirmed_at: string | null;
+  confirmation_note: string | null;
+  reminder_channel: ReminderChannel;
+  reminder_scheduled_for: string | null;
+  reminder_sent_at: string | null;
+  reminder_status: ReminderStatus;
+  notes: string | null;
+  has_medical_record: boolean;
+  prescriptions_count: number;
+  created_at: string;
+}
+
+export interface ReminderDispatchResult {
+  appointment_id: string;
+  sent: boolean;
+  provider: string;
+  channel: string;
+  external_id: string;
+  message_preview: string;
+  sent_at: string;
+}
+
+export interface ClinicalContent {
+  chief_complaint: string;
+  clinical_notes: string;
+  assessment?: string | null;
+  plan?: string | null;
+}
+
+export interface MedicalRecordVersion {
+  id: string;
+  version_number: number;
+  author_user_id: string;
+  author_name: string;
+  content: ClinicalContent;
+  change_reason: string | null;
+  created_at: string;
+}
+
+export interface MedicalRecord {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  appointment_id: string;
+  appointment_start_time: string | null;
+  author_doctor_id: string;
+  author_doctor_name: string;
+  author_doctor_crm: string;
+  author_doctor_crm_uf: string;
+  current_version: number;
+  latest_content: ClinicalContent;
+  versions: MedicalRecordVersion[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PatientTimelineEntry {
+  appointment_id: string;
+  start_time: string;
+  end_time: string;
+  status: AppointmentStatus;
+  doctor_id: string;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  doctor_specialty: string;
+  medical_record: MedicalRecord | null;
+}
+
+export interface PatientClinicalTimeline {
+  patient_id: string;
+  patient_name: string;
+  clinic_id: string;
+  entries: PatientTimelineEntry[];
+}
+
+export interface PrescriptionItem {
+  medication: string;
+  dosage: string;
+  quantity: string;
+}
+
+export interface Prescription {
+  id: string;
+  clinic_id: string;
+  appointment_id: string;
+  doctor_id: string;
+  patient_id: string;
+  issued_at: string;
+  status: PrescriptionStatus;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  patient_name: string;
+  patient_cpf_masked: string;
+  items: PrescriptionItem[];
+  content_hash: string | null;
+  verification_code: string | null;
+  verification_url: string | null;
+  signature_provider: string | null;
+  signature_certificate_info: string | null;
+  signed_at: string | null;
+  supersedes_id: string | null;
+  superseded_by_id: string | null;
+  superseded_by_verification_code: string | null;
+  created_at: string;
+}
+
+export interface PublicPrescriptionVerification {
+  valid: boolean;
+  status: PrescriptionStatus;
+  verification_code: string;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  patient_name: string;
+  patient_cpf_masked: string;
+  issued_at: string;
+  signed_at: string | null;
+  signature_provider: string | null;
+  signature_certificate_info: string | null;
+  content_hash: string | null;
+  items: PrescriptionItem[];
+  superseded_by_verification_code: string | null;
+  message: string;
+}
+
+export interface AuditLog {
+  id: string;
+  clinic_id: string;
+  user_id: string | null;
+  user_name: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string;
+  metadata: Record<string, unknown> | null;
+  created_at: string;
+}

@@ -1,0 +1,681 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import { Clock, Link2, UserMinus, UserPlus } from "lucide-react";
+import { Modal } from "@/components/Modal";
+import { ApiError, apiFetch } from "@/lib/api";
+import { useAuth } from "@/lib/auth-context";
+import {
+  BRAZILIAN_UFS,
+  formatPhoneInput,
+  formatWorkingDays,
+  WEEKDAYS_PT,
+} from "@/lib/formatters";
+import type { Doctor } from "@/lib/types";
+
+export default function MedicosPage() {
+  const { activeClinicId, role, user } = useAuth();
+  const [doctors, setDoctors] = useState<Doctor[]>([]);
+  const [accountDoctors, setAccountDoctors] = useState<Doctor[]>([]);
+  const [includeInactive, setIncludeInactive] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
+
+  // Modal cadastrar médico
+  const [createOpen, setCreateOpen] = useState(false);
+  const [name, setName] = useState("");
+  const [crm, setCrm] = useState("");
+  const [crmUf, setCrmUf] = useState("SP");
+  const [specialty, setSpecialty] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [slotMinutes, setSlotMinutes] = useState(30);
+  const [workingDays, setWorkingDays] = useState<number[]>([1, 2, 3, 4, 5]);
+  const [workStart, setWorkStart] = useState("08:00");
+  const [workEnd, setWorkEnd] = useState("18:00");
+
+  // Modal vincular médico existente (RN-22)
+  const [linkOpen, setLinkOpen] = useState(false);
+  const [linkDoctorId, setLinkDoctorId] = useState("");
+
+  // Modal editar horário (RN-45)
+  const [scheduleTarget, setScheduleTarget] = useState<Doctor | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadDoctors = useCallback(async () => {
+    if (!activeClinicId) return;
+    setLoading(true);
+    try {
+      const data = await apiFetch<Doctor[]>(
+        `/doctors?include_inactive=${includeInactive ? "true" : "false"}`
+      );
+      setDoctors(data);
+      if (role === "GESTOR") {
+        const allAccount = await apiFetch<Doctor[]>("/doctors/account");
+        setAccountDoctors(allAccount.filter((d) => !d.clinic_link_active));
+      }
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao carregar médicos.",
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, [activeClinicId, includeInactive, role]);
+
+  useEffect(() => {
+    void loadDoctors();
+  }, [loadDoctors]);
+
+  const toggleDay = (day: number) => {
+    setWorkingDays((prev) =>
+      prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()
+    );
+  };
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await apiFetch<Doctor>("/doctors", {
+        method: "POST",
+        body: {
+          name,
+          crm,
+          crm_uf: crmUf,
+          specialty,
+          email,
+          phone: phone || undefined,
+          password: password || undefined,
+          schedule: {
+            default_slot_minutes: slotMinutes,
+            working_days: workingDays,
+            work_start_time: workStart,
+            work_end_time: workEnd,
+          },
+        },
+      });
+      setCreateOpen(false);
+      setName("");
+      setCrm("");
+      setSpecialty("");
+      setEmail("");
+      setPhone("");
+      setPassword("");
+      setFeedback({ type: "ok", text: "Médico cadastrado e vinculado à clínica." });
+      await loadDoctors();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao cadastrar médico.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleLinkExisting = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!linkDoctorId) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await apiFetch<Doctor>(`/doctors/${linkDoctorId}/link`, {
+        method: "POST",
+        body: {
+          schedule: {
+            default_slot_minutes: slotMinutes,
+            working_days: workingDays,
+            work_start_time: workStart,
+            work_end_time: workEnd,
+          },
+        },
+      });
+      setLinkOpen(false);
+      setLinkDoctorId("");
+      setFeedback({ type: "ok", text: "Médico vinculado a esta clínica (RN-22)." });
+      await loadDoctors();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao vincular médico.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const openScheduleModal = (doc: Doctor) => {
+    setScheduleTarget(doc);
+    setSlotMinutes(doc.default_slot_minutes ?? 30);
+    setWorkingDays(doc.working_days ?? [1, 2, 3, 4, 5]);
+    setWorkStart(doc.work_start_time ?? "08:00");
+    setWorkEnd(doc.work_end_time ?? "18:00");
+  };
+
+  const handleSaveSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!scheduleTarget) return;
+    setSubmitting(true);
+    setFeedback(null);
+    try {
+      await apiFetch<Doctor>(`/doctors/${scheduleTarget.id}/schedule`, {
+        method: "PATCH",
+        body: {
+          default_slot_minutes: slotMinutes,
+          working_days: workingDays,
+          work_start_time: workStart,
+          work_end_time: workEnd,
+        },
+      });
+      setScheduleTarget(null);
+      setFeedback({ type: "ok", text: "Horário de atendimento atualizado." });
+      await loadDoctors();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao atualizar horário.",
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDeactivate = async (doc: Doctor) => {
+    if (
+      !window.confirm(
+        `Deseja inativar ${doc.name} nesta clínica? O histórico de consultas e receitas será preservado (RN-23).`
+      )
+    ) {
+      return;
+    }
+    setFeedback(null);
+    try {
+      await apiFetch<Doctor>(`/doctors/${doc.id}/deactivate`, { method: "POST" });
+      setFeedback({ type: "ok", text: "Médico inativado com preservação do histórico." });
+      await loadDoctors();
+    } catch (err) {
+      setFeedback({
+        type: "err",
+        text: err instanceof ApiError ? err.message : "Erro ao inativar médico.",
+      });
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">Médicos</h1>
+          <p className="text-sm text-slate-600">
+            Cadastro com unicidade global de CRM/UF, vínculo multi-clínica e horários de atendimento.
+          </p>
+        </div>
+
+        {role === "GESTOR" && (
+          <div className="flex flex-wrap gap-2">
+            {accountDoctors.length > 0 && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLinkDoctorId(accountDoctors[0]?.id ?? "");
+                  setLinkOpen(true);
+                }}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                <Link2 className="h-4 w-4" aria-hidden="true" />
+                Vincular existente
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setSlotMinutes(30);
+                setWorkingDays([1, 2, 3, 4, 5]);
+                setWorkStart("08:00");
+                setWorkEnd("18:00");
+                setCreateOpen(true);
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-brand-700"
+            >
+              <UserPlus className="h-4 w-4" aria-hidden="true" />
+              Novo médico
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between">
+        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+          <input
+            type="checkbox"
+            checked={includeInactive}
+            onChange={(e) => setIncludeInactive(e.target.checked)}
+            className="h-4 w-4 rounded border-slate-300 text-brand-600"
+          />
+          Exibir médicos inativos
+        </label>
+      </div>
+
+      {feedback && (
+        <div
+          role={feedback.type === "err" ? "alert" : "status"}
+          className={`rounded-xl border px-4 py-3 text-sm ${
+            feedback.type === "err"
+              ? "border-rose-200 bg-rose-50 text-rose-800"
+              : "border-emerald-200 bg-emerald-50 text-emerald-800"
+          }`}
+        >
+          {feedback.text}
+        </div>
+      )}
+
+      {loading ? (
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Carregando médicos...
+        </div>
+      ) : doctors.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
+          Nenhum médico ativo vinculado a esta clínica.
+        </div>
+      ) : (
+        <div className="grid gap-4 md:grid-cols-2">
+          {doctors.map((doc) => {
+            const canEditSchedule =
+              role === "GESTOR" || (role === "MEDICO" && user?.id === doc.user_id);
+            const activeInClinic = Boolean(doc.is_active && doc.clinic_link_active);
+            return (
+              <article
+                key={doc.id}
+                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
+              >
+                <div className="space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <h2 className="text-base font-bold text-slate-900">{doc.name}</h2>
+                      <p className="text-sm font-medium text-brand-700">
+                        CRM {doc.crm}/{doc.crm_uf} • {doc.specialty}
+                      </p>
+                    </div>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        activeInClinic
+                          ? "bg-emerald-50 text-emerald-800"
+                          : "bg-slate-100 text-slate-600"
+                      }`}
+                    >
+                      {activeInClinic ? "Ativo" : "Inativo"}
+                    </span>
+                  </div>
+
+                  <p className="text-xs text-slate-600">
+                    {doc.email} {doc.phone ? `• ${doc.phone}` : ""}
+                  </p>
+
+                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                    <strong>Atendimento:</strong> {formatWorkingDays(doc.working_days)} •{" "}
+                    {doc.work_start_time ?? "08:00"} às {doc.work_end_time ?? "18:00"} •{" "}
+                    {doc.default_slot_minutes ?? 30} min/consulta
+                  </div>
+                </div>
+
+                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                  {canEditSchedule && activeInClinic && (
+                    <button
+                      type="button"
+                      onClick={() => openScheduleModal(doc)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                      Horários
+                    </button>
+                  )}
+                  {role === "GESTOR" && activeInClinic && (
+                    <button
+                      type="button"
+                      onClick={() => handleDeactivate(doc)}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                    >
+                      <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                      Inativar
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Modal Novo Médico */}
+      <Modal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        title="Cadastrar médico"
+        description="O par CRM + UF é único no sistema (RN-21)."
+      >
+        <form onSubmit={handleCreate} className="space-y-4">
+          <div>
+            <label htmlFor="doc-name" className="block text-sm font-medium text-slate-700">
+              Nome completo *
+            </label>
+            <input
+              id="doc-name"
+              type="text"
+              required
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid grid-cols-3 gap-3">
+            <div className="col-span-2">
+              <label htmlFor="doc-crm" className="block text-sm font-medium text-slate-700">
+                CRM *
+              </label>
+              <input
+                id="doc-crm"
+                type="text"
+                required
+                value={crm}
+                onChange={(e) => setCrm(e.target.value)}
+                placeholder="Ex.: 148920"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="doc-uf" className="block text-sm font-medium text-slate-700">
+                UF *
+              </label>
+              <select
+                id="doc-uf"
+                value={crmUf}
+                onChange={(e) => setCrmUf(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              >
+                {BRAZILIAN_UFS.map((uf) => (
+                  <option key={uf} value={uf}>
+                    {uf}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="doc-specialty" className="block text-sm font-medium text-slate-700">
+              Especialidade *
+            </label>
+            <input
+              id="doc-specialty"
+              type="text"
+              required
+              value={specialty}
+              onChange={(e) => setSpecialty(e.target.value)}
+              placeholder="Ex.: Clínica Médica, Cardiologia"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="doc-email" className="block text-sm font-medium text-slate-700">
+                E-mail de acesso *
+              </label>
+              <input
+                id="doc-email"
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="doc-phone" className="block text-sm font-medium text-slate-700">
+                Telefone (opcional)
+              </label>
+              <input
+                id="doc-phone"
+                type="tel"
+                value={phone}
+                onChange={(e) => setPhone(formatPhoneInput(e.target.value))}
+                placeholder="(11) 99999-8888"
+                className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="doc-password" className="block text-sm font-medium text-slate-700">
+              Senha inicial de login (opcional se usuário já existe)
+            </label>
+            <input
+              id="doc-password"
+              type="password"
+              minLength={8}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Mínimo 8 caracteres"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            />
+          </div>
+
+          <fieldset className="rounded-xl border border-slate-200 p-3">
+            <legend className="px-1 text-xs font-semibold uppercase text-slate-600">
+              Horário e duração padrão (RN-45)
+            </legend>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {WEEKDAYS_PT.map((w) => (
+                <button
+                  key={w.value}
+                  type="button"
+                  onClick={() => toggleDay(w.value)}
+                  aria-pressed={workingDays.includes(w.value)}
+                  className={`rounded-lg border px-2.5 py-1 text-xs font-semibold ${
+                    workingDays.includes(w.value)
+                      ? "border-brand-600 bg-brand-50 text-brand-800"
+                      : "border-slate-300 bg-white text-slate-600"
+                  }`}
+                >
+                  {w.short}
+                </button>
+              ))}
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              <div>
+                <label htmlFor="work-start" className="block text-xs text-slate-600">
+                  Início
+                </label>
+                <input
+                  id="work-start"
+                  type="time"
+                  value={workStart}
+                  onChange={(e) => setWorkStart(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="work-end" className="block text-xs text-slate-600">
+                  Término
+                </label>
+                <input
+                  id="work-end"
+                  type="time"
+                  value={workEnd}
+                  onChange={(e) => setWorkEnd(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+              <div>
+                <label htmlFor="slot-min" className="block text-xs text-slate-600">
+                  Duração (min)
+                </label>
+                <input
+                  id="slot-min"
+                  type="number"
+                  min={10}
+                  max={240}
+                  step={5}
+                  value={slotMinutes}
+                  onChange={(e) => setSlotMinutes(Number(e.target.value))}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2 py-1.5 text-sm"
+                />
+              </div>
+            </div>
+          </fieldset>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
+            >
+              {submitting ? "Salvando..." : "Cadastrar médico"}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Vincular Existente */}
+      <Modal
+        open={linkOpen}
+        onClose={() => setLinkOpen(false)}
+        title="Vincular médico existente à clínica"
+        description="Um médico pode atuar em múltiplas clínicas da conta (RN-22)."
+      >
+        <form onSubmit={handleLinkExisting} className="space-y-4">
+          <div>
+            <label htmlFor="link-doc" className="block text-sm font-medium text-slate-700">
+              Médico da conta
+            </label>
+            <select
+              id="link-doc"
+              required
+              value={linkDoctorId}
+              onChange={(e) => setLinkDoctorId(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+            >
+              {accountDoctors.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} — CRM {d.crm}/{d.crm_uf} ({d.specialty})
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setLinkOpen(false)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Vincular médico
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Modal Horários */}
+      <Modal
+        open={scheduleTarget !== null}
+        onClose={() => setScheduleTarget(null)}
+        title={`Horários — ${scheduleTarget?.name ?? ""}`}
+      >
+        <form onSubmit={handleSaveSchedule} className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {WEEKDAYS_PT.map((w) => (
+              <button
+                key={w.value}
+                type="button"
+                onClick={() => toggleDay(w.value)}
+                aria-pressed={workingDays.includes(w.value)}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  workingDays.includes(w.value)
+                    ? "border-brand-600 bg-brand-50 text-brand-800"
+                    : "border-slate-300 bg-white text-slate-600"
+                }`}
+              >
+                {w.short}
+              </button>
+            ))}
+          </div>
+          <div className="grid grid-cols-3 gap-3">
+            <div>
+              <label htmlFor="edit-start" className="block text-xs font-medium text-slate-700">
+                Início
+              </label>
+              <input
+                id="edit-start"
+                type="time"
+                value={workStart}
+                onChange={(e) => setWorkStart(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-end" className="block text-xs font-medium text-slate-700">
+                Término
+              </label>
+              <input
+                id="edit-end"
+                type="time"
+                value={workEnd}
+                onChange={(e) => setWorkEnd(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="edit-slot" className="block text-xs font-medium text-slate-700">
+                Duração (min)
+              </label>
+              <input
+                id="edit-slot"
+                type="number"
+                min={10}
+                max={240}
+                step={5}
+                value={slotMinutes}
+                onChange={(e) => setSlotMinutes(Number(e.target.value))}
+                className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-2 text-sm"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setScheduleTarget(null)}
+              className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-medium text-slate-700"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Salvar horários
+            </button>
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}

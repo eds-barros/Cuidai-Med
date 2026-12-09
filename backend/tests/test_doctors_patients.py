@@ -1,0 +1,175 @@
+"""Testes dos Módulos 2 e 3: Médicos (RN-20..23) e Pacientes (RN-30..32, RN-02)."""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.conftest import auth_headers
+
+
+@pytest.mark.asyncio
+async def test_doctors_crm_uf_uniqueness_multi_clinic_and_inactivation(client):
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "account_name": "Rede Médica",
+            "clinic_name": "Unidade 1",
+            "user_name": "Gestora",
+            "email": "gestora@rede.com.br",
+            "password": "SenhaForte@123",
+        },
+    )
+    token = reg.json()["access_token"]
+    clinic_1 = reg.json()["user"]["clinics"][0]["clinic_id"]
+
+    c2 = await client.post(
+        "/api/v1/clinics",
+        headers=auth_headers(token, clinic_1),
+        json={"name": "Unidade 2"},
+    )
+    clinic_2 = c2.json()["id"]
+
+    # Cadastra médico na Unidade 1 (RN-20)
+    doc_resp = await client.post(
+        "/api/v1/doctors",
+        headers=auth_headers(token, clinic_1),
+        json={
+            "name": "Dr. Henrique Lima",
+            "crm": "123456",
+            "crm_uf": "SP",
+            "specialty": "Ortopedia",
+            "email": "henrique@rede.com.br",
+            "phone": "(11) 98888-7777",
+            "password": "SenhaForte@123",
+        },
+    )
+    assert doc_resp.status_code == 201
+    doctor_id = doc_resp.json()["id"]
+
+    # RN-21: CRM + UF duplicado bloqueado mesmo em outra conta/clínica
+    dup_crm = await client.post(
+        "/api/v1/doctors",
+        headers=auth_headers(token, clinic_2),
+        json={
+            "name": "Outro Médico",
+            "crm": "123456",
+            "crm_uf": "SP",
+            "specialty": "Clínica Geral",
+            "email": "outro@rede.com.br",
+        },
+    )
+    assert dup_crm.status_code == 409
+
+    # Mesmo número de CRM em UF diferente é permitido (par CRM + UF)
+    diff_uf = await client.post(
+        "/api/v1/doctors",
+        headers=auth_headers(token, clinic_1),
+        json={
+            "name": "Dra. Paula RJ",
+            "crm": "123456",
+            "crm_uf": "RJ",
+            "specialty": "Dermatologia",
+            "email": "paula@rede.com.br",
+        },
+    )
+    assert diff_uf.status_code == 201
+
+    # RN-22: vincula mesmo médico à Unidade 2 com horário próprio
+    linked = await client.post(
+        f"/api/v1/doctors/{doctor_id}/link",
+        headers=auth_headers(token, clinic_2),
+        json={
+            "schedule": {
+                "default_slot_minutes": 45,
+                "working_days": [1, 3, 5],
+                "work_start_time": "09:00",
+                "work_end_time": "16:00",
+            }
+        },
+    )
+    assert linked.status_code == 200
+    assert linked.json()["default_slot_minutes"] == 45
+
+    # RN-23: DELETE inativa o vínculo, nunca exclui fisicamente
+    deact = await client.delete(
+        f"/api/v1/doctors/{doctor_id}",
+        headers=auth_headers(token, clinic_1),
+    )
+    assert deact.status_code == 200
+    assert deact.json()["clinic_link_active"] is False
+    # Continua ativo na Unidade 2!
+    list_c2 = await client.get("/api/v1/doctors", headers=auth_headers(token, clinic_2))
+    assert any(d["id"] == doctor_id for d in list_c2.json())
+
+
+@pytest.mark.asyncio
+async def test_patients_cpf_validation_encryption_duplicate_block_and_inactivation(client, fake_db):
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "account_name": "Clínica Vida",
+            "clinic_name": "Clínica Vida",
+            "user_name": "Gestor Vida",
+            "email": "gestor@vida.com.br",
+            "password": "SenhaForte@123",
+        },
+    )
+    token = reg.json()["access_token"]
+    clinic_id = reg.json()["user"]["clinics"][0]["clinic_id"]
+
+    # CPF inválido rejeitado
+    invalid_cpf = await client.post(
+        "/api/v1/patients",
+        headers=auth_headers(token, clinic_id),
+        json={"name": "Teste Inválido", "cpf": "111.111.111-11", "phone": "(11) 99999-0000"},
+    )
+    assert invalid_cpf.status_code == 422
+
+    # Cadastro válido (RN-30)
+    created = await client.post(
+        "/api/v1/patients",
+        headers=auth_headers(token, clinic_id),
+        json={
+            "name": "Beatriz Souza",
+            "cpf": "529.982.247-25",
+            "birth_date": "1992-08-20",
+            "phone": "(11) 98765-1234",
+            "email": "beatriz@exemplo.com.br",
+        },
+    )
+    assert created.status_code == 201
+    patient_id = created.json()["id"]
+    assert created.json()["cpf"] == "529.982.247-25"
+
+    # RN-02: CPF está criptografado em repouso no banco (não aparece em texto puro)
+    stored = fake_db.patient.rows[0]
+    assert stored["cpfEncrypted"].startswith("v1:")
+    assert "52998224725" not in stored["cpfEncrypted"]
+
+    # RN-31: checagem preventiva de duplicidade retorna cadastro existente
+    check = await client.get(
+        "/api/v1/patients/check-duplicate",
+        params={"cpf": "52998224725"},
+        headers=auth_headers(token, clinic_id),
+    )
+    assert check.status_code == 200
+    assert check.json()["duplicate"] is True
+    assert check.json()["existing_patient"]["id"] == patient_id
+
+    # RN-31: tentativa de salvar duplicado é bloqueada (409) e devolve cadastro existente
+    dup = await client.post(
+        "/api/v1/patients",
+        headers=auth_headers(token, clinic_id),
+        json={"name": "Beatriz Duplicada", "cpf": "52998224725", "phone": "(11) 90000-0000"},
+    )
+    assert dup.status_code == 409
+    assert dup.json()["detail"]["existing_patient"]["id"] == patient_id
+
+    # RN-32: exclusão inativa o paciente e preserva no banco
+    deact = await client.delete(
+        f"/api/v1/patients/{patient_id}",
+        headers=auth_headers(token, clinic_id),
+    )
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+    assert len(fake_db.patient.rows) == 1
