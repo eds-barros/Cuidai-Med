@@ -168,10 +168,10 @@ def _check_doctor_ownership_if_medico(ctx: ClinicContext, doctor: Any) -> None:
 @router.get(
     "",
     response_model=list[AppointmentResponse],
-    summary="Visualizar agenda por dia ou semana, filtrável por médico e clínica (RN-44)",
+    summary="Visualizar agenda por dia, semana ou mês, filtrável por médico e clínica (RN-44)",
 )
 async def list_appointments(
-    view: Literal["day", "week", "all"] = Query(default="day"),
+    view: Literal["day", "week", "month", "all"] = Query(default="day"),
     reference_date: date | None = Query(default=None, alias="date"),
     doctor_id: str | None = Query(default=None),
     patient_id: str | None = Query(default=None),
@@ -189,16 +189,30 @@ async def list_appointments(
     if status_filter:
         where["status"] = status_filter
 
-    if view in ("day", "week"):
+    if view in ("day", "week", "month"):
         ref = reference_date or datetime.now(tz).date()
         if view == "day":
             start_local = datetime.combine(ref, time.min, tzinfo=tz)
             end_local = start_local + timedelta(days=1)
-        else:
+        elif view == "week":
             # Semana começando na segunda-feira até domingo (7 dias)
             monday = ref - timedelta(days=ref.weekday())
             start_local = datetime.combine(monday, time.min, tzinfo=tz)
             end_local = start_local + timedelta(days=7)
+        else:
+            # Grade mensal completa (incluindo dias adjacentes da primeira e última semana)
+            first_of_month = date(ref.year, ref.month, 1)
+            next_month = (
+                date(ref.year + 1, 1, 1)
+                if ref.month == 12
+                else date(ref.year, ref.month + 1, 1)
+            )
+            start_local = datetime.combine(
+                first_of_month - timedelta(days=7), time.min, tzinfo=tz
+            )
+            end_local = datetime.combine(
+                next_month + timedelta(days=7), time.min, tzinfo=tz
+            )
 
         where["startTime"] = {
             "gte": start_local.astimezone(timezone.utc),
