@@ -123,6 +123,30 @@ async def seed_with_db(db: Any) -> None:
             "phone": "(11) 98765-4321",
         }
     )
+    dr_bruno = await db.doctor.create(
+        data={
+            "accountId": account.id,
+            "userId": None,
+            "name": "Dr. Bruno Ferreira",
+            "crm": "189540",
+            "crmUf": "SP",
+            "specialty": "Pediatria",
+            "email": "bruno.ferreira@cuidaimed.com.br",
+            "phone": "(11) 98321-6543",
+        }
+    )
+    dra_renata = await db.doctor.create(
+        data={
+            "accountId": account.id,
+            "userId": None,
+            "name": "Dra. Renata Oliveira",
+            "crm": "162310",
+            "crmUf": "SP",
+            "specialty": "Dermatologia",
+            "email": "renata.oliveira@cuidaimed.com.br",
+            "phone": "(11) 98456-9870",
+        }
+    )
 
     # Vínculos multi-clínica (RN-22, RN-45)
     await db.clinicdoctor.create(
@@ -152,6 +176,26 @@ async def seed_with_db(db: Any) -> None:
             "defaultSlotMinutes": 30,
             "workingDays": PrismaJson([1, 2, 3, 4, 5]),
             "workStartTime": "08:00",
+            "workEndTime": "17:00",
+        }
+    )
+    await db.clinicdoctor.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "doctorId": dr_bruno.id,
+            "defaultSlotMinutes": 30,
+            "workingDays": PrismaJson([1, 2, 3, 4, 5]),
+            "workStartTime": "08:00",
+            "workEndTime": "18:00",
+        }
+    )
+    await db.clinicdoctor.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "doctorId": dra_renata.id,
+            "defaultSlotMinutes": 30,
+            "workingDays": PrismaJson([1, 3, 5]),
+            "workStartTime": "09:00",
             "workEndTime": "17:00",
         }
     )

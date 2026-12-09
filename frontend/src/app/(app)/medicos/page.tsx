@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
-import { Clock, Link2, UserMinus, UserPlus } from "lucide-react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Clock, Filter, Link2, Stethoscope, UserMinus, UserPlus } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
@@ -9,14 +9,18 @@ import {
   BRAZILIAN_UFS,
   formatPhoneInput,
   formatWorkingDays,
+  MEDICAL_SPECIALTIES,
   WEEKDAYS_PT,
 } from "@/lib/formatters";
 import type { Doctor } from "@/lib/types";
+
+const CUSTOM_SPECIALTY_VALUE = "__OUTRA__";
 
 export default function MedicosPage() {
   const { activeClinicId, role, user } = useAuth();
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [accountDoctors, setAccountDoctors] = useState<Doctor[]>([]);
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string>("");
   const [includeInactive, setIncludeInactive] = useState(false);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
@@ -26,7 +30,8 @@ export default function MedicosPage() {
   const [name, setName] = useState("");
   const [crm, setCrm] = useState("");
   const [crmUf, setCrmUf] = useState("SP");
-  const [specialty, setSpecialty] = useState("");
+  const [specialtyChoice, setSpecialtyChoice] = useState<string>("Clínica Médica");
+  const [customSpecialty, setCustomSpecialty] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
@@ -69,14 +74,46 @@ export default function MedicosPage() {
     void loadDoctors();
   }, [loadDoctors]);
 
+  // Especialidades presentes na clínica com contagem de médicos
+  const specialtySummary = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const doc of doctors) {
+      const spec = doc.specialty.trim();
+      counts.set(spec, (counts.get(spec) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [doctors]);
+
+  // Médicos filtrados pela especialidade selecionada e agrupados por especialidade
+  const groupedDoctors = useMemo(() => {
+    const filtered = selectedSpecialty
+      ? doctors.filter(
+          (d) => d.specialty.trim().toLowerCase() === selectedSpecialty.toLowerCase()
+        )
+      : doctors;
+
+    const groups = new Map<string, Doctor[]>();
+    for (const doc of filtered) {
+      const spec = doc.specialty.trim();
+      const list = groups.get(spec) ?? [];
+      list.push(doc);
+      groups.set(spec, list);
+    }
+    return Array.from(groups.entries()).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [doctors, selectedSpecialty]);
+
   const toggleDay = (day: number) => {
     setWorkingDays((prev) =>
       prev.includes(day) ? prev.filter((d) => d !== day) : [...prev, day].sort()
     );
   };
 
+  const resolvedSpecialty =
+    specialtyChoice === CUSTOM_SPECIALTY_VALUE ? customSpecialty.trim() : specialtyChoice;
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!resolvedSpecialty) return;
     setSubmitting(true);
     setFeedback(null);
     try {
@@ -86,7 +123,7 @@ export default function MedicosPage() {
           name,
           crm,
           crm_uf: crmUf,
-          specialty,
+          specialty: resolvedSpecialty,
           email,
           phone: phone || undefined,
           password: password || undefined,
@@ -101,7 +138,8 @@ export default function MedicosPage() {
       setCreateOpen(false);
       setName("");
       setCrm("");
-      setSpecialty("");
+      setSpecialtyChoice("Clínica Médica");
+      setCustomSpecialty("");
       setEmail("");
       setPhone("");
       setPassword("");
@@ -209,9 +247,9 @@ export default function MedicosPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Médicos</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Médicos por Especialidade</h1>
           <p className="text-sm text-slate-600">
-            Cadastro com unicidade global de CRM/UF, vínculo multi-clínica e horários de atendimento.
+            Escolha a especialidade para listar os médicos correspondentes, gerenciar vínculos e horários.
           </p>
         </div>
 
@@ -248,17 +286,75 @@ export default function MedicosPage() {
         )}
       </div>
 
-      <div className="flex items-center justify-between">
-        <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-          <input
-            type="checkbox"
-            checked={includeInactive}
-            onChange={(e) => setIncludeInactive(e.target.checked)}
-            className="h-4 w-4 rounded border-slate-300 text-brand-600"
-          />
-          Exibir médicos inativos
-        </label>
-      </div>
+      {/* Filtro por Especialidade (select + chips rápidos) */}
+      <section
+        aria-label="Filtrar médicos por especialidade"
+        className="space-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-wrap items-center gap-2">
+            <Filter className="h-4 w-4 text-slate-500" aria-hidden="true" />
+            <label htmlFor="specialty-filter" className="text-sm font-semibold text-slate-700">
+              Especialidade:
+            </label>
+            <select
+              id="specialty-filter"
+              value={selectedSpecialty}
+              onChange={(e) => setSelectedSpecialty(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:min-w-[240px]"
+            >
+              <option value="">Todas as especialidades ({doctors.length})</option>
+              {specialtySummary.map(([spec, count]) => (
+                <option key={spec} value={spec}>
+                  {spec} ({count})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <label className="inline-flex items-center gap-2 text-sm text-slate-700">
+            <input
+              type="checkbox"
+              checked={includeInactive}
+              onChange={(e) => setIncludeInactive(e.target.checked)}
+              className="h-4 w-4 rounded border-slate-300 text-brand-600"
+            />
+            Exibir médicos inativos
+          </label>
+        </div>
+
+        {specialtySummary.length > 0 && (
+          <div className="flex flex-wrap gap-2 pt-1" role="group" aria-label="Atalhos de especialidade">
+            <button
+              type="button"
+              onClick={() => setSelectedSpecialty("")}
+              aria-pressed={selectedSpecialty === ""}
+              className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                selectedSpecialty === ""
+                  ? "border-brand-600 bg-brand-600 text-white"
+                  : "border-slate-300 bg-slate-50 text-slate-700 hover:border-brand-400"
+              }`}
+            >
+              Todas ({doctors.length})
+            </button>
+            {specialtySummary.map(([spec, count]) => (
+              <button
+                key={spec}
+                type="button"
+                onClick={() => setSelectedSpecialty(spec)}
+                aria-pressed={selectedSpecialty === spec}
+                className={`rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  selectedSpecialty === spec
+                    ? "border-brand-600 bg-brand-600 text-white"
+                    : "border-slate-300 bg-white text-slate-700 hover:border-brand-400"
+                }`}
+              >
+                {spec} ({count})
+              </button>
+            ))}
+          </div>
+        )}
+      </section>
 
       {feedback && (
         <div
@@ -277,76 +373,95 @@ export default function MedicosPage() {
         <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
           Carregando médicos...
         </div>
-      ) : doctors.length === 0 ? (
+      ) : groupedDoctors.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-600">
-          Nenhum médico ativo vinculado a esta clínica.
+          {selectedSpecialty
+            ? `Nenhum médico encontrado na especialidade "${selectedSpecialty}".`
+            : "Nenhum médico ativo vinculado a esta clínica."}
         </div>
       ) : (
-        <div className="grid gap-4 md:grid-cols-2">
-          {doctors.map((doc) => {
-            const canEditSchedule =
-              role === "GESTOR" || (role === "MEDICO" && user?.id === doc.user_id);
-            const activeInClinic = Boolean(doc.is_active && doc.clinic_link_active);
-            return (
-              <article
-                key={doc.id}
-                className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
-              >
-                <div className="space-y-2">
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
-                      <h2 className="text-base font-bold text-slate-900">{doc.name}</h2>
-                      <p className="text-sm font-medium text-brand-700">
-                        CRM {doc.crm}/{doc.crm_uf} • {doc.specialty}
-                      </p>
-                    </div>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        activeInClinic
-                          ? "bg-emerald-50 text-emerald-800"
-                          : "bg-slate-100 text-slate-600"
-                      }`}
-                    >
-                      {activeInClinic ? "Ativo" : "Inativo"}
-                    </span>
-                  </div>
-
-                  <p className="text-xs text-slate-600">
-                    {doc.email} {doc.phone ? `• ${doc.phone}` : ""}
-                  </p>
-
-                  <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
-                    <strong>Atendimento:</strong> {formatWorkingDays(doc.working_days)} •{" "}
-                    {doc.work_start_time ?? "08:00"} às {doc.work_end_time ?? "18:00"} •{" "}
-                    {doc.default_slot_minutes ?? 30} min/consulta
-                  </div>
+        <div className="space-y-6">
+          {groupedDoctors.map(([specialtyName, specDoctors]) => (
+            <section key={specialtyName} className="space-y-3">
+              <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+                <div className="flex items-center gap-2">
+                  <Stethoscope className="h-4 w-4 text-brand-600" aria-hidden="true" />
+                  <h2 className="text-base font-bold text-slate-900">{specialtyName}</h2>
                 </div>
+                <span className="rounded-full bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-800">
+                  {specDoctors.length}{" "}
+                  {specDoctors.length === 1 ? "médico" : "médicos"}
+                </span>
+              </div>
 
-                <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-                  {canEditSchedule && activeInClinic && (
-                    <button
-                      type="button"
-                      onClick={() => openScheduleModal(doc)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              <div className="grid gap-4 md:grid-cols-2">
+                {specDoctors.map((doc) => {
+                  const canEditSchedule =
+                    role === "GESTOR" || (role === "MEDICO" && user?.id === doc.user_id);
+                  const activeInClinic = Boolean(doc.is_active && doc.clinic_link_active);
+                  return (
+                    <article
+                      key={doc.id}
+                      className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
                     >
-                      <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                      Horários
-                    </button>
-                  )}
-                  {role === "GESTOR" && activeInClinic && (
-                    <button
-                      type="button"
-                      onClick={() => handleDeactivate(doc)}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
-                    >
-                      <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
-                      Inativar
-                    </button>
-                  )}
-                </div>
-              </article>
-            );
-          })}
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <h3 className="text-base font-bold text-slate-900">{doc.name}</h3>
+                            <p className="text-sm font-medium text-brand-700">
+                              CRM {doc.crm}/{doc.crm_uf} • {doc.specialty}
+                            </p>
+                          </div>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                              activeInClinic
+                                ? "bg-emerald-50 text-emerald-800"
+                                : "bg-slate-100 text-slate-600"
+                            }`}
+                          >
+                            {activeInClinic ? "Ativo" : "Inativo"}
+                          </span>
+                        </div>
+
+                        <p className="text-xs text-slate-600">
+                          {doc.email} {doc.phone ? `• ${doc.phone}` : ""}
+                        </p>
+
+                        <div className="rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                          <strong>Atendimento:</strong> {formatWorkingDays(doc.working_days)} •{" "}
+                          {doc.work_start_time ?? "08:00"} às {doc.work_end_time ?? "18:00"} •{" "}
+                          {doc.default_slot_minutes ?? 30} min/consulta
+                        </div>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-3">
+                        {canEditSchedule && activeInClinic && (
+                          <button
+                            type="button"
+                            onClick={() => openScheduleModal(doc)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          >
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            Horários
+                          </button>
+                        )}
+                        {role === "GESTOR" && activeInClinic && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeactivate(doc)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800 hover:bg-rose-100"
+                          >
+                            <UserMinus className="h-3.5 w-3.5" aria-hidden="true" />
+                            Inativar
+                          </button>
+                        )}
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
         </div>
       )}
 
@@ -410,15 +525,30 @@ export default function MedicosPage() {
             <label htmlFor="doc-specialty" className="block text-sm font-medium text-slate-700">
               Especialidade *
             </label>
-            <input
+            <select
               id="doc-specialty"
-              type="text"
-              required
-              value={specialty}
-              onChange={(e) => setSpecialty(e.target.value)}
-              placeholder="Ex.: Clínica Médica, Cardiologia"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            />
+              value={specialtyChoice}
+              onChange={(e) => setSpecialtyChoice(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              {MEDICAL_SPECIALTIES.map((spec) => (
+                <option key={spec} value={spec}>
+                  {spec}
+                </option>
+              ))}
+              <option value={CUSTOM_SPECIALTY_VALUE}>Outra especialidade...</option>
+            </select>
+            {specialtyChoice === CUSTOM_SPECIALTY_VALUE && (
+              <input
+                type="text"
+                required
+                aria-label="Informe a especialidade"
+                value={customSpecialty}
+                onChange={(e) => setCustomSpecialty(e.target.value)}
+                placeholder="Digite o nome da especialidade"
+                className="mt-2 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+              />
+            )}
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">

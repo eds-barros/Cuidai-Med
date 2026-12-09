@@ -36,6 +36,7 @@ export default function AgendaPage() {
   const [view, setView] = useState<"day" | "week">("day");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("split");
   const [referenceDate, setReferenceDate] = useState<string>(() => toISODateLocal(new Date()));
+  const [selectedSpecialty, setSelectedSpecialty] = useState<string>("");
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>("");
 
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -47,6 +48,7 @@ export default function AgendaPage() {
 
   // Modal: Nova consulta
   const [createOpen, setCreateOpen] = useState(false);
+  const [modalSpecialty, setModalSpecialty] = useState("");
   const [newDoctorId, setNewDoctorId] = useState("");
   const [newPatientId, setNewPatientId] = useState("");
   const [newDate, setNewDate] = useState(() => toISODateLocal(new Date()));
@@ -72,6 +74,10 @@ export default function AgendaPage() {
         qsList.set("doctor_id", selectedDoctorId);
         qsMonth.set("doctor_id", selectedDoctorId);
       }
+      if (selectedSpecialty) {
+        qsList.set("specialty", selectedSpecialty);
+        qsMonth.set("specialty", selectedSpecialty);
+      }
 
       const [apptsData, monthData, docsData, patsData] = await Promise.all([
         apiFetch<Appointment[]>(`/appointments?${qsList.toString()}`),
@@ -91,7 +97,30 @@ export default function AgendaPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeClinicId, view, referenceDate, selectedDoctorId]);
+  }, [activeClinicId, view, referenceDate, selectedDoctorId, selectedSpecialty]);
+
+  const availableSpecialties = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const d of doctors) {
+      const spec = d.specialty.trim();
+      counts.set(spec, (counts.get(spec) ?? 0) + 1);
+    }
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0], "pt-BR"));
+  }, [doctors]);
+
+  const doctorsForSelectedSpecialty = useMemo(() => {
+    if (!selectedSpecialty) return doctors;
+    return doctors.filter(
+      (d) => d.specialty.trim().toLowerCase() === selectedSpecialty.toLowerCase()
+    );
+  }, [doctors, selectedSpecialty]);
+
+  const doctorsForModalSpecialty = useMemo(() => {
+    if (!modalSpecialty) return doctors;
+    return doctors.filter(
+      (d) => d.specialty.trim().toLowerCase() === modalSpecialty.toLowerCase()
+    );
+  }, [doctors, modalSpecialty]);
 
   useEffect(() => {
     void loadData();
@@ -248,9 +277,15 @@ export default function AgendaPage() {
   };
 
   const openNewModal = (targetDate?: string) => {
+    setModalSpecialty(selectedSpecialty);
+    const pool = selectedSpecialty
+      ? doctors.filter(
+          (d) => d.specialty.trim().toLowerCase() === selectedSpecialty.toLowerCase()
+        )
+      : doctors;
     const defaultDoc =
       selectedDoctorId ||
-      (role === "MEDICO" && user?.doctor_id ? user.doctor_id : doctors[0]?.id ?? "");
+      (role === "MEDICO" && user?.doctor_id ? user.doctor_id : pool[0]?.id ?? "");
     setNewDoctorId(defaultDoc);
     setNewPatientId(patients[0]?.id ?? "");
     setNewDate(targetDate ?? referenceDate);
@@ -595,6 +630,37 @@ export default function AgendaPage() {
             </div>
 
             <div className="flex items-center gap-2">
+              <label htmlFor="filter-specialty" className="sr-only sm:not-sr-only sm:text-xs sm:font-semibold sm:text-slate-600">
+                Especialidade:
+              </label>
+              <select
+                id="filter-specialty"
+                value={selectedSpecialty}
+                onChange={(e) => {
+                  const nextSpec = e.target.value;
+                  setSelectedSpecialty(nextSpec);
+                  if (nextSpec && selectedDoctorId) {
+                    const currentDoc = doctors.find((d) => d.id === selectedDoctorId);
+                    if (
+                      currentDoc &&
+                      currentDoc.specialty.trim().toLowerCase() !== nextSpec.toLowerCase()
+                    ) {
+                      setSelectedDoctorId("");
+                    }
+                  }
+                }}
+                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-48"
+              >
+                <option value="">Todas especialidades</option>
+                {availableSpecialties.map(([spec, count]) => (
+                  <option key={spec} value={spec}>
+                    {spec} ({count})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="flex items-center gap-2">
               <label htmlFor="filter-doctor" className="sr-only sm:not-sr-only sm:text-xs sm:font-semibold sm:text-slate-600">
                 Médico:
               </label>
@@ -604,8 +670,12 @@ export default function AgendaPage() {
                 onChange={(e) => setSelectedDoctorId(e.target.value)}
                 className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-56"
               >
-                <option value="">Todos os médicos</option>
-                {doctors.map((d) => (
+                <option value="">
+                  {selectedSpecialty
+                    ? `Todos de ${selectedSpecialty} (${doctorsForSelectedSpecialty.length})`
+                    : "Todos os médicos"}
+                </option>
+                {doctorsForSelectedSpecialty.map((d) => (
                   <option key={d.id} value={d.id}>
                     {d.name} — CRM {d.crm}/{d.crm_uf}
                   </option>
@@ -712,8 +782,36 @@ export default function AgendaPage() {
       >
         <form onSubmit={handleCreateAppointment} className="space-y-4">
           <div>
+            <label htmlFor="appt-specialty" className="block text-sm font-medium text-slate-700">
+              Especialidade (filtrar médicos)
+            </label>
+            <select
+              id="appt-specialty"
+              value={modalSpecialty}
+              onChange={(e) => {
+                const nextSpec = e.target.value;
+                setModalSpecialty(nextSpec);
+                const matching = nextSpec
+                  ? doctors.filter(
+                      (d) => d.specialty.trim().toLowerCase() === nextSpec.toLowerCase()
+                    )
+                  : doctors;
+                setNewDoctorId(matching[0]?.id ?? "");
+              }}
+              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            >
+              <option value="">Todas as especialidades</option>
+              {availableSpecialties.map(([spec, count]) => (
+                <option key={spec} value={spec}>
+                  {spec} ({count} {count === 1 ? "médico" : "médicos"})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
             <label htmlFor="appt-doctor" className="block text-sm font-medium text-slate-700">
-              Médico
+              Médico *
             </label>
             <select
               id="appt-doctor"
@@ -723,7 +821,7 @@ export default function AgendaPage() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="">Selecione um médico</option>
-              {doctors.map((d) => (
+              {doctorsForModalSpecialty.map((d) => (
                 <option key={d.id} value={d.id}>
                   {d.name} — {d.specialty} ({d.default_slot_minutes ?? 30} min)
                 </option>

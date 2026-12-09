@@ -174,6 +174,7 @@ async def list_appointments(
     view: Literal["day", "week", "month", "all"] = Query(default="day"),
     reference_date: date | None = Query(default=None, alias="date"),
     doctor_id: str | None = Query(default=None),
+    specialty: str | None = Query(default=None),
     patient_id: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
     ctx: ClinicContext = Depends(get_clinic_context),
@@ -224,6 +225,13 @@ async def list_appointments(
         include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
         order={"startTime": "asc"},
     )
+    if specialty and specialty.strip():
+        spec_needle = specialty.strip().lower()
+        appointments = [
+            a
+            for a in appointments
+            if a.doctor and a.doctor.specialty.strip().lower() == spec_needle
+        ]
     return [_to_appointment_response(a) for a in appointments]
 
 

@@ -69,10 +69,11 @@ def _to_doctor_response(doctor: Any, link: Any | None = None) -> DoctorResponse:
 @router.get(
     "",
     response_model=list[DoctorResponse],
-    summary="Listar médicos vinculados à clínica ativa",
+    summary="Listar médicos vinculados à clínica ativa (filtrável por especialidade)",
 )
 async def list_clinic_doctors(
     include_inactive: bool = Query(default=False),
+    specialty: str | None = Query(default=None),
     ctx: ClinicContext = Depends(get_clinic_context),
     db: Any = Depends(get_db),
 ) -> list[DoctorResponse]:
@@ -85,11 +86,14 @@ async def list_clinic_doctors(
         include={"doctor": True},
         order={"createdAt": "asc"},
     )
+    specialty_needle = specialty.strip().lower() if specialty and specialty.strip() else None
     results: list[DoctorResponse] = []
     for link in links:
         if not link.doctor:
             continue
         if not include_inactive and not link.doctor.isActive:
+            continue
+        if specialty_needle and link.doctor.specialty.strip().lower() != specialty_needle:
             continue
         results.append(_to_doctor_response(link.doctor, link))
     return results

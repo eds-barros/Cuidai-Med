@@ -6,6 +6,25 @@ export const BRAZILIAN_UFS = [
   "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
 ] as const;
 
+export const MEDICAL_SPECIALTIES = [
+  "Cardiologia",
+  "Clínica Médica",
+  "Dermatologia",
+  "Endocrinologia",
+  "Gastroenterologia",
+  "Geriatria",
+  "Ginecologia e Obstetrícia",
+  "Neurologia",
+  "Oftalmologia",
+  "Ortopedia e Traumatologia",
+  "Otorrinolaringologia",
+  "Pediatria",
+  "Pneumologia",
+  "Psiquiatria",
+  "Reumatologia",
+  "Urologia",
+] as const;
+
 export const WEEKDAYS_PT: { value: number; short: string; label: string }[] = [
   { value: 0, short: "Dom", label: "Domingo" },
   { value: 1, short: "Seg", label: "Segunda-feira" },
