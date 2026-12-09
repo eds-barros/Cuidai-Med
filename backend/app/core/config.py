@@ -37,8 +37,8 @@ class Settings(BaseSettings):
     # RN-46: Adaptador de lembretes
     reminder_provider: str = "mock_reminder"
 
-    backend_cors_origins: str = "http://localhost:3000"
-    next_public_app_url: str = "http://localhost:3000"
+    backend_cors_origins: str = "http://localhost:3007,http://127.0.0.1:3007"
+    next_public_app_url: str = "http://localhost:3007"
 
     @property
     def cors_origins_list(self) -> list[str]:

@@ -8,9 +8,9 @@ Documentação completa da arquitetura do **CuidaíMed**, cobrindo topologia de 
 
 ```mermaid
 flowchart LR
-    User["Usuário (Desktop / Tablet / Celular)"] --> FE["Frontend Web\nNext.js 15 + TypeScript + Tailwind\n(:3000)"]
+    User["Usuário (Desktop / Tablet / Celular)"] --> FE["Frontend Web\nNext.js 15 + TypeScript + Tailwind\n(:3007)"]
     PublicUser["Paciente / Farmácia\n(QR Code Público)"] --> FE
-    FE -->|"HTTPS/HTTP REST + JWT + X-Clinic-Id"| BE["Backend API REST\nPython 3.12 + FastAPI\n(:8000/api/v1)"]
+    FE -->|"HTTPS/HTTP REST + JWT + X-Clinic-Id"| BE["Backend API REST\nPython 3.12 + FastAPI\n(:8007/api/v1)"]
     BE -->|"Prisma ORM (prisma-client-py)"| DB[("PostgreSQL 16\n(:5432)")]
     BE -->|"Interface SignatureProvider (RN-52)"| ICP["Adaptador ICP-Brasil em Nuvem\n(MockICPBrasil / Vidaas / BirdID / SafeID)"]
     BE -->|"Interface ReminderProvider (RN-46)"| REM["Adaptador de Lembretes\n(MockReminder / WhatsApp / E-mail / SMS)"]

@@ -40,10 +40,10 @@ docker compose up --build
 ```
 
 ### Acessos Rápidos
-- **Aplicação Web:** http://localhost:3000
-- **Documentação Swagger da API:** http://localhost:8000/docs
-- **Healthcheck da API:** http://localhost:8000/health
-- **Verificação Pública de Receita:** `http://localhost:3000/verificar-receita/{codigo}`
+- **Aplicação Web:** http://localhost:3007
+- **Documentação Swagger da API:** http://localhost:8007/docs
+- **Healthcheck da API:** http://localhost:8007/health
+- **Verificação Pública de Receita:** `http://localhost:3007/verificar-receita/{codigo}`
 
 ### Contas de Demonstração (Seed Automático — Senha: `CuidaMed@2026`)
 - **Gestor:** `gestor@cuidaimed.com.br`

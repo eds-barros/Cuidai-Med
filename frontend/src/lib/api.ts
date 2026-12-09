@@ -1,7 +1,7 @@
 import type { TokenResponse } from "./types";
 
 const API_BASE =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8000/api/v1";
+  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "http://localhost:8007/api/v1";
 
 const ACCESS_KEY = "cuidaimed_access_token";
 const REFRESH_KEY = "cuidaimed_refresh_token";
