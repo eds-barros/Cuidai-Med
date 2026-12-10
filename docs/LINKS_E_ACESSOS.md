@@ -27,6 +27,7 @@ Ao executar `docker compose up --build`, os serviços ficam disponíveis nos end
 | **Cadastro de Médicos** | http://localhost:3007/medicos | Todos (`GESTOR` edita) | CRM/UF único, vínculo multi-clínica, filtro por especialidade e horários |
 | **Cadastro de Especialidades** | http://localhost:3007/especialidades | Todos (`GESTOR` edita) | Catálogo de especialidades da clínica (16 pré-cadastradas + novas) |
 | **Procedimentos e Exames** | http://localhost:3007/procedimentos | Todos (`GESTOR` edita) | Catálogo de exames (sangue, raio-x, tomografia etc.) agendáveis na agenda |
+| **Área Financeira** | http://localhost:3007/financeiro | `GESTOR` e `SECRETARIA` (a receber) | Contas a Receber (consultas, exames, planos) e Contas a Pagar (materiais, patrimônio, despesas) em BRL |
 | **Cadastro de Pacientes** | http://localhost:3007/pacientes | Todos os perfis | Busca, checagem de duplicidade por CPF e inativação |
 | **Prontuário Eletrônico** | http://localhost:3007/pacientes/{id} | Somente `MEDICO` | Histórico cronológico e versões imutáveis do paciente |
 | **Receitas Digitais** | http://localhost:3007/receitas | Todos (`MEDICO` emite/assina) | Rascunho, assinatura ICP-Brasil, QR Code e retificação |

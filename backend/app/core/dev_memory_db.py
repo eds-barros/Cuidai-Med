@@ -243,6 +243,21 @@ class InMemoryPrisma:
         self.auditlog = InMemoryTable(
             self, "auditlog", {"userId": None, "metadata": None}
         )
+        self.financialentry = InMemoryTable(
+            self,
+            "financialentry",
+            {
+                "counterparty": None,
+                "status": "PENDENTE",
+                "settledAt": None,
+                "paymentMethod": None,
+                "appointmentId": None,
+                "patientId": None,
+                "notes": None,
+                "cancelReason": None,
+                "cancelledAt": None,
+            },
+        )
 
     def is_connected(self) -> bool:
         return self._connected
@@ -353,6 +368,29 @@ class InMemoryPrisma:
             if include.get("supersedes") and getattr(ns, "supersedesId", None):
                 ns.supersedes = self._find_one_sync(
                     self.prescription, {"id": ns.supersedesId}, include["supersedes"]
+                )
+        elif model_name == "financialentry":
+            if include.get("patient"):
+                ns.patient = (
+                    self._find_one_sync(
+                        self.patient, {"id": ns.patientId}, include["patient"]
+                    )
+                    if getattr(ns, "patientId", None)
+                    else None
+                )
+            if include.get("appointment"):
+                ns.appointment = (
+                    self._find_one_sync(
+                        self.appointment,
+                        {"id": ns.appointmentId},
+                        include["appointment"],
+                    )
+                    if getattr(ns, "appointmentId", None)
+                    else None
+                )
+            if include.get("createdBy"):
+                ns.createdBy = self._find_one_sync(
+                    self.user, {"id": ns.createdById}, include["createdBy"]
                 )
         elif model_name == "auditlog":
             if include.get("user"):

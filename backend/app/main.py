@@ -16,6 +16,7 @@ from app.routers import (
     auth,
     clinics,
     doctors,
+    financial,
     medical_records,
     patients,
     prescriptions,
@@ -80,6 +81,7 @@ def create_app(*, manage_db_lifecycle: bool = True) -> FastAPI:
     app.include_router(medical_records.router, prefix=prefix)
     app.include_router(prescriptions.router, prefix=prefix)
     app.include_router(prescriptions.public_router, prefix=prefix)
+    app.include_router(financial.router, prefix=prefix)
 
     return app
 

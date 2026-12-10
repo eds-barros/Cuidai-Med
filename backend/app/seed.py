@@ -419,6 +419,105 @@ async def seed_with_db(db: Any) -> None:
         },
     )
 
+    # Lançamentos financeiros iniciais (Contas a Receber e Contas a Pagar - BRL)
+    today_brt = now_brt.date()
+    def _due(days_offset: int) -> datetime:
+        d = today_brt + timedelta(days=days_offset)
+        return datetime(d.year, d.month, d.day, 12, 0, 0, tzinfo=timezone.utc)
+
+    seed_financial = [
+        {
+            "type": "RECEBER",
+            "category": "CONSULTA_PARTICULAR",
+            "description": "Consulta Clínica Médica — Maria Eduarda Oliveira",
+            "counterparty": "Maria Eduarda Oliveira (Particular)",
+            "amountCents": 28000,
+            "dueDate": _due(-2),
+            "status": "QUITADO",
+            "settledAt": past_day.astimezone(timezone.utc),
+            "paymentMethod": "PIX",
+            "appointmentId": appt_realizada.id,
+            "patientId": patient_maria.id,
+            "notes": "Recebido no atendimento",
+        },
+        {
+            "type": "RECEBER",
+            "category": "EXAME_PARTICULAR",
+            "description": "Exame de Sangue (Hemograma Completo) — João Pedro Santos",
+            "counterparty": "João Pedro Santos (Particular)",
+            "amountCents": 9500,
+            "dueDate": _due(0),
+            "status": "PENDENTE",
+            "paymentMethod": "PIX",
+            "patientId": patient_joao.id,
+            "notes": "Pagamento previsto no dia da coleta",
+        },
+        {
+            "type": "RECEBER",
+            "category": "PLANO_SAUDE_CONSULTA",
+            "description": "Repasse de consultas — Plano Unimed (competência atual)",
+            "counterparty": "Unimed Seguros",
+            "amountCents": 185000,
+            "dueDate": _due(15),
+            "status": "PENDENTE",
+            "paymentMethod": "CONVENIO",
+            "notes": "Lote mensal de consultas médicas",
+        },
+        {
+            "type": "RECEBER",
+            "category": "PLANO_SAUDE_EXAME",
+            "description": "Repasse de exames e procedimentos — Bradesco Saúde",
+            "counterparty": "Bradesco Saúde",
+            "amountCents": 92000,
+            "dueDate": _due(20),
+            "status": "PENDENTE",
+            "paymentMethod": "CONVENIO",
+            "notes": "Exames laboratoriais e de imagem realizados",
+        },
+        {
+            "type": "PAGAR",
+            "category": "MATERIAL_EXPEDIENTE",
+            "description": "Compra de papel A4, toner e pastas para recepção",
+            "counterparty": "Kalunga Comércio",
+            "amountCents": 34990,
+            "dueDate": _due(-3),
+            "status": "QUITADO",
+            "settledAt": (now_brt - timedelta(days=3)).astimezone(timezone.utc),
+            "paymentMethod": "BOLETO",
+            "notes": "NF 45210",
+        },
+        {
+            "type": "PAGAR",
+            "category": "MATERIAL_PROCEDIMENTO",
+            "description": "Compra de luvas descartáveis, seringas e tubos de coleta",
+            "counterparty": "Dental Cremer / MedSupply",
+            "amountCents": 78000,
+            "dueDate": _due(5),
+            "status": "PENDENTE",
+            "paymentMethod": "BOLETO",
+            "notes": "Reposição de estoque de procedimentos",
+        },
+        {
+            "type": "PAGAR",
+            "category": "PATRIMONIO",
+            "description": "Aquisição de oxímetro e aparelho de pressão digital",
+            "counterparty": "MedEquip Equipamentos",
+            "amountCents": 145000,
+            "dueDate": _due(10),
+            "status": "PENDENTE",
+            "paymentMethod": "TRANSFERENCIA",
+            "notes": "Equipamentos para consultório 2",
+        },
+    ]
+    for item in seed_financial:
+        await db.financialentry.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "createdById": gestor.id,
+                **item,
+            }
+        )
+
     print("Seed CuidaíMed concluído com sucesso!")
 
 

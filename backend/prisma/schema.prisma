@@ -75,6 +75,42 @@ enum AuditEntityType {
   PRESCRIPTION
   SPECIALTY
   PROCEDURE
+  FINANCIAL
+}
+
+enum FinancialEntryType {
+  RECEBER
+  PAGAR
+}
+
+enum FinancialStatus {
+  PENDENTE
+  QUITADO
+  CANCELADO
+}
+
+enum FinancialCategory {
+  CONSULTA_PARTICULAR
+  EXAME_PARTICULAR
+  PLANO_SAUDE_CONSULTA
+  PLANO_SAUDE_EXAME
+  OUTRO_RECEBIMENTO
+  MATERIAL_EXPEDIENTE
+  MATERIAL_PROCEDIMENTO
+  PATRIMONIO
+  DESPESA_FIXA
+  OUTRA_DESPESA
+}
+
+enum PaymentMethod {
+  PIX
+  DINHEIRO
+  CARTAO_CREDITO
+  CARTAO_DEBITO
+  BOLETO
+  TRANSFERENCIA
+  CONVENIO
+  OUTRO
 }
 
 model Account {
@@ -105,16 +141,17 @@ model Clinic {
   createdAt           DateTime        @default(now()) @map("created_at")
   updatedAt           DateTime        @updatedAt @map("updated_at")
 
-  account        Account            @relation(fields: [accountId], references: [id])
-  memberships    ClinicMembership[]
-  clinicDoctors  ClinicDoctor[]
-  specialties    Specialty[]
-  procedures     Procedure[]
-  patients       Patient[]
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  prescriptions  Prescription[]
-  auditLogs      AuditLog[]
+  account          Account            @relation(fields: [accountId], references: [id])
+  memberships      ClinicMembership[]
+  clinicDoctors    ClinicDoctor[]
+  specialties      Specialty[]
+  procedures       Procedure[]
+  patients         Patient[]
+  appointments     Appointment[]
+  medicalRecords   MedicalRecord[]
+  prescriptions    Prescription[]
+  financialEntries FinancialEntry[]
+  auditLogs        AuditLog[]
 
   @@index([accountId])
   @@map("clinics")
@@ -140,6 +177,7 @@ model User {
   createdAppointments   Appointment[]          @relation("AppointmentCreatedBy")
   confirmedAppointments Appointment[]          @relation("AppointmentConfirmedBy")
   cancelledAppointments Appointment[]          @relation("AppointmentCancelledBy")
+  financialEntries      FinancialEntry[]       @relation("FinancialCreatedBy")
 
   @@index([accountId])
   @@map("users")
@@ -257,10 +295,11 @@ model Patient {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  clinic         Clinic          @relation(fields: [clinicId], references: [id])
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  prescriptions  Prescription[]
+  clinic           Clinic           @relation(fields: [clinicId], references: [id])
+  appointments     Appointment[]
+  medicalRecords   MedicalRecord[]
+  prescriptions    Prescription[]
+  financialEntries FinancialEntry[]
 
   @@unique([clinicId, cpfHash])
   @@index([clinicId])
@@ -319,9 +358,10 @@ model Appointment {
   patient       Patient        @relation(fields: [patientId], references: [id])
   createdBy     User           @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
   confirmedBy   User?          @relation("AppointmentConfirmedBy", fields: [confirmedById], references: [id])
-  cancelledBy   User?          @relation("AppointmentCancelledBy", fields: [cancelledById], references: [id])
-  medicalRecord MedicalRecord?
-  prescriptions Prescription[]
+  cancelledBy      User?            @relation("AppointmentCancelledBy", fields: [cancelledById], references: [id])
+  medicalRecord    MedicalRecord?
+  prescriptions    Prescription[]
+  financialEntries FinancialEntry[]
 
   @@index([clinicId, startTime])
   @@index([doctorId, startTime, endTime])
@@ -403,6 +443,37 @@ model Prescription {
   @@index([appointmentId])
   @@index([patientId])
   @@map("prescriptions")
+}
+
+model FinancialEntry {
+  id            String             @id @default(uuid())
+  clinicId      String             @map("clinic_id")
+  type          FinancialEntryType
+  category      FinancialCategory
+  description   String
+  counterparty  String?
+  amountCents   Int                @map("amount_cents")
+  dueDate       DateTime           @map("due_date")
+  status        FinancialStatus    @default(PENDENTE)
+  settledAt     DateTime?          @map("settled_at")
+  paymentMethod PaymentMethod?     @map("payment_method")
+  appointmentId String?            @map("appointment_id")
+  patientId     String?            @map("patient_id")
+  notes         String?            @db.Text
+  cancelReason  String?            @map("cancel_reason") @db.Text
+  cancelledAt   DateTime?          @map("cancelled_at")
+  createdById   String             @map("created_by_id")
+  createdAt     DateTime           @default(now()) @map("created_at")
+  updatedAt     DateTime           @updatedAt @map("updated_at")
+
+  clinic      Clinic       @relation(fields: [clinicId], references: [id])
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+  patient     Patient?     @relation(fields: [patientId], references: [id])
+  createdBy   User         @relation("FinancialCreatedBy", fields: [createdById], references: [id])
+
+  @@index([clinicId, type, dueDate])
+  @@index([clinicId, status])
+  @@map("financial_entries")
 }
 
 model AuditLog {

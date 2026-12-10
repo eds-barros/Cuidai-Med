@@ -1,6 +1,8 @@
 import type {
   AppointmentStatus,
   ClinicRole,
+  FinancialCategory,
+  PaymentMethod,
   PrescriptionStatus,
   ProcedureCategory,
   ReminderChannel,
@@ -105,6 +107,62 @@ export const PROCEDURE_CATEGORY_LABELS: Record<ProcedureCategory, string> = {
   PROCEDIMENTO_CLINICO: "Procedimento Clínico",
   OUTRO: "Outro",
 };
+
+export const RECEIVABLE_CATEGORIES: FinancialCategory[] = [
+  "CONSULTA_PARTICULAR",
+  "EXAME_PARTICULAR",
+  "PLANO_SAUDE_CONSULTA",
+  "PLANO_SAUDE_EXAME",
+  "OUTRO_RECEBIMENTO",
+];
+
+export const PAYABLE_CATEGORIES: FinancialCategory[] = [
+  "MATERIAL_EXPEDIENTE",
+  "MATERIAL_PROCEDIMENTO",
+  "PATRIMONIO",
+  "DESPESA_FIXA",
+  "OUTRA_DESPESA",
+];
+
+export const FINANCIAL_CATEGORY_LABELS: Record<FinancialCategory, string> = {
+  CONSULTA_PARTICULAR: "Consulta particular",
+  EXAME_PARTICULAR: "Exame / Procedimento particular",
+  PLANO_SAUDE_CONSULTA: "Plano de saúde — Consultas",
+  PLANO_SAUDE_EXAME: "Plano de saúde — Exames / Procedimentos",
+  OUTRO_RECEBIMENTO: "Outros recebimentos",
+  MATERIAL_EXPEDIENTE: "Material de expediente",
+  MATERIAL_PROCEDIMENTO: "Materiais / Insumos para procedimentos",
+  PATRIMONIO: "Patrimônio / Equipamentos",
+  DESPESA_FIXA: "Despesas fixas (aluguel, energia, internet)",
+  OUTRA_DESPESA: "Outras despesas",
+};
+
+export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {
+  PIX: "Pix",
+  DINHEIRO: "Dinheiro",
+  CARTAO_CREDITO: "Cartão de Crédito",
+  CARTAO_DEBITO: "Cartão de Débito",
+  BOLETO: "Boleto Bancário",
+  TRANSFERENCIA: "Transferência / TED",
+  CONVENIO: "Repasse de Plano de Saúde",
+  OUTRO: "Outro",
+};
+
+export function formatCentsBRL(cents: number): string {
+  return formatBRL(cents / 100);
+}
+
+export function parseBRLToCents(raw: string): number {
+  const cleaned = raw.replace(/[R$\s]/g, "").trim();
+  if (!cleaned) return 0;
+  // Se tiver vírgula, assume padrão brasileiro (1.250,50)
+  const normalized = cleaned.includes(",")
+    ? cleaned.replace(/\./g, "").replace(",", ".")
+    : cleaned;
+  const parsed = Number(normalized);
+  if (!Number.isFinite(parsed) || parsed <= 0) return 0;
+  return Math.round(parsed * 100);
+}
 
 export function formatBRL(value: number): string {
   return new Intl.NumberFormat("pt-BR", {

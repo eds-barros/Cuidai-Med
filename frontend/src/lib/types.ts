@@ -278,6 +278,67 @@ export interface PublicPrescriptionVerification {
   message: string;
 }
 
+export type FinancialEntryType = "RECEBER" | "PAGAR";
+export type FinancialStatus = "PENDENTE" | "QUITADO" | "CANCELADO";
+
+export type FinancialCategory =
+  | "CONSULTA_PARTICULAR"
+  | "EXAME_PARTICULAR"
+  | "PLANO_SAUDE_CONSULTA"
+  | "PLANO_SAUDE_EXAME"
+  | "OUTRO_RECEBIMENTO"
+  | "MATERIAL_EXPEDIENTE"
+  | "MATERIAL_PROCEDIMENTO"
+  | "PATRIMONIO"
+  | "DESPESA_FIXA"
+  | "OUTRA_DESPESA";
+
+export type PaymentMethod =
+  | "PIX"
+  | "DINHEIRO"
+  | "CARTAO_CREDITO"
+  | "CARTAO_DEBITO"
+  | "BOLETO"
+  | "TRANSFERENCIA"
+  | "CONVENIO"
+  | "OUTRO";
+
+export interface FinancialEntry {
+  id: string;
+  clinic_id: string;
+  type: FinancialEntryType;
+  category: FinancialCategory;
+  description: string;
+  counterparty: string | null;
+  amount_cents: number;
+  due_date: string;
+  status: FinancialStatus;
+  is_overdue: boolean;
+  settled_at: string | null;
+  payment_method: PaymentMethod | null;
+  appointment_id: string | null;
+  patient_id: string | null;
+  patient_name: string | null;
+  notes: string | null;
+  cancel_reason: string | null;
+  cancelled_at: string | null;
+  created_by_name: string | null;
+  created_at: string;
+}
+
+export interface FinancialSummary {
+  receivable_pending_cents: number;
+  receivable_settled_cents: number;
+  receivable_overdue_cents: number;
+  payable_pending_cents: number;
+  payable_settled_cents: number;
+  payable_overdue_cents: number;
+  balance_realized_cents: number;
+  balance_projected_cents: number;
+  receivable_count: number;
+  payable_count: number;
+}
+
 export interface AuditLog {
   id: string;
   clinic_id: string;

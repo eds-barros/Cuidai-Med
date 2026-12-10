@@ -13,6 +13,7 @@ import {
   Stethoscope,
   Tags,
   Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth-context";
@@ -30,6 +31,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/medicos", label: "Médicos", icon: Stethoscope, visible: true },
     { href: "/especialidades", label: "Especialidades", icon: Tags, visible: true },
     { href: "/procedimentos", label: "Procedimentos", icon: FlaskConical, visible: true },
+    {
+      href: "/financeiro",
+      label: "Financeiro",
+      icon: Wallet,
+      visible: role === "GESTOR" || role === "SECRETARIA",
+    },
     { href: "/receitas", label: "Receitas", icon: FileSignature, visible: true },
     {
       href: "/clinica",

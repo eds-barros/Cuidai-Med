@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   formatBRL,
+  formatCentsBRL,
   formatCPFInput,
   formatDateBR,
   formatPhoneInput,
   isValidCPF,
+  parseBRLToCents,
 } from "@/lib/formatters";
 
 describe("formatadores e validadores brasileiros (pt-BR)", () => {
@@ -24,6 +26,9 @@ describe("formatadores e validadores brasileiros (pt-BR)", () => {
   it("formata moeda em BRL e data em dd/MM/yyyy", () => {
     expect(formatBRL(250.5)).toContain("250,50");
     expect(formatBRL(250.5)).toContain("R$");
+    expect(formatCentsBRL(185000)).toContain("1.850,00");
+    expect(parseBRLToCents("1.250,50")).toBe(125050);
+    expect(parseBRLToCents("R$ 95,00")).toBe(9500);
     expect(formatDateBR("2026-12-09")).toBe("09/12/2026");
   });
 });
