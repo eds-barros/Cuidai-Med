@@ -3,7 +3,6 @@
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { QRCodeSVG } from "qrcode.react";
 import {
   Copy,
   FilePlus2,
@@ -15,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { PrintablePrescription } from "@/components/PrintablePrescription";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
@@ -459,77 +459,11 @@ function ReceitasContent() {
         open={viewDoc !== null}
         onClose={() => setViewDoc(null)}
         title="Receita Digital Assinada"
-        maxWidthClass="max-w-2xl"
+        maxWidthClass="max-w-4xl"
       >
         {viewDoc && (
-          <div className="space-y-5">
-            <div className="rounded-2xl border border-slate-200 bg-white p-5">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-200 pb-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-wider text-brand-700">
-                    CuidaíMed • Receita Digital
-                  </p>
-                  <h3 className="mt-1 text-lg font-bold text-slate-900">
-                    {viewDoc.doctor_name}
-                  </h3>
-                  <p className="text-sm text-slate-600">
-                    CRM {viewDoc.doctor_crm}/{viewDoc.doctor_crm_uf}
-                  </p>
-                </div>
-                <div className="text-right text-xs text-slate-600">
-                  <p>
-                    <strong>Emitida:</strong> {formatDateTimeBR(viewDoc.issued_at)}
-                  </p>
-                  <p>
-                    <strong>Assinada:</strong> {formatDateTimeBR(viewDoc.signed_at)}
-                  </p>
-                </div>
-              </div>
-
-              <div className="my-4 rounded-xl bg-slate-50 p-3 text-sm">
-                <span className="font-semibold text-slate-900">Paciente:</span>{" "}
-                {viewDoc.patient_name} •{" "}
-                <span className="font-mono text-xs text-slate-600">
-                  CPF {viewDoc.patient_cpf_masked}
-                </span>
-              </div>
-
-              <ol className="space-y-3">
-                {viewDoc.items.map((item, idx) => (
-                  <li key={idx} className="rounded-xl border border-slate-200 p-3">
-                    <div className="flex justify-between gap-2 text-sm font-semibold text-slate-900">
-                      <span>
-                        {idx + 1}. {item.medication}
-                      </span>
-                      <span className="text-xs text-slate-600">{item.quantity}</span>
-                    </div>
-                    <p className="mt-1 text-sm text-slate-700">{item.dosage}</p>
-                  </li>
-                ))}
-              </ol>
-
-              {/* Bloco de Autenticidade ICP-Brasil + QR Code (RN-55) */}
-              {viewDoc.verification_url && (
-                <div className="mt-5 flex flex-col items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 sm:flex-row">
-                  <div className="rounded-lg bg-white p-2 shadow-sm">
-                    <QRCodeSVG value={viewDoc.verification_url} size={96} />
-                  </div>
-                  <div className="flex-1 space-y-1 text-xs text-emerald-950">
-                    <p className="font-bold">Verificação pública de autenticidade</p>
-                    <p>
-                      Código:{" "}
-                      <strong className="font-mono">{viewDoc.verification_code}</strong>
-                    </p>
-                    <p className="break-all text-emerald-800">{viewDoc.verification_url}</p>
-                    {viewDoc.signature_certificate_info && (
-                      <p className="text-[11px] text-emerald-900/80">
-                        {viewDoc.signature_certificate_info}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
+          <div className="space-y-4">
+            <PrintablePrescription prescription={viewDoc} />
 
             <div className="no-print flex flex-wrap justify-end gap-2">
               {viewDoc.verification_url && (

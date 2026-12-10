@@ -367,16 +367,21 @@ export interface PrescriptionItem {
 export interface Prescription {
   id: string;
   clinic_id: string;
+  clinic_name?: string | null;
+  clinic_phone?: string | null;
   appointment_id: string;
   doctor_id: string;
   patient_id: string;
   issued_at: string;
   status: PrescriptionStatus;
   doctor_name: string;
+  doctor_specialty?: string | null;
+  doctor_email?: string | null;
   doctor_crm: string;
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  patient_birth_date?: string | null;
   items: PrescriptionItem[];
   content_hash: string | null;
   verification_code: string | null;

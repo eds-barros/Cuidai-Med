@@ -393,6 +393,18 @@ class InMemoryPrisma:
                     self.user, {"id": ns.authorUserId}, include["authorUser"]
                 )
         elif model_name == "prescription":
+            if include.get("clinic"):
+                ns.clinic = self._find_one_sync(
+                    self.clinic, {"id": ns.clinicId}, include["clinic"]
+                )
+            if include.get("doctor"):
+                ns.doctor = self._find_one_sync(
+                    self.doctor, {"id": ns.doctorId}, include["doctor"]
+                )
+            if include.get("patient"):
+                ns.patient = self._find_one_sync(
+                    self.patient, {"id": ns.patientId}, include["patient"]
+                )
             if include.get("supersededBy"):
                 ns.supersededBy = self._find_one_sync(
                     self.prescription, {"supersedesId": ns.id}, include["supersededBy"]

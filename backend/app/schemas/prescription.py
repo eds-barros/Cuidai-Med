@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from pydantic import BaseModel, Field
 
 
@@ -28,16 +28,21 @@ class PrescriptionCorrectRequest(BaseModel):
 class PrescriptionResponse(BaseModel):
     id: str
     clinic_id: str
+    clinic_name: str | None = None
+    clinic_phone: str | None = None
     appointment_id: str
     doctor_id: str
     patient_id: str
     issued_at: datetime
     status: str
     doctor_name: str
+    doctor_specialty: str | None = None
+    doctor_email: str | None = None
     doctor_crm: str
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    patient_birth_date: date | None = None
     items: list[PrescriptionItem]
     content_hash: str | None = None
     verification_code: str | None = None

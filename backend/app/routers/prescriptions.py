@@ -74,6 +74,14 @@ def _build_verification_url(code: str | None) -> str | None:
     return f"{base}/verificar-receita/{code}"
 
 
+_PRESCRIPTION_INCLUDE: dict[str, bool] = {
+    "supersededBy": True,
+    "clinic": True,
+    "doctor": True,
+    "patient": True,
+}
+
+
 def _to_prescription_response(
     prescription: Any,
     *,
@@ -82,20 +90,32 @@ def _to_prescription_response(
     items_raw = decrypt_json(prescription.itemsEncrypted) if include_items else []
     items = [PrescriptionItem(**item) for item in items_raw]
     superseded_by = getattr(prescription, "supersededBy", None)
+    clinic = getattr(prescription, "clinic", None)
+    doctor = getattr(prescription, "doctor", None)
+    patient = getattr(prescription, "patient", None)
+    birth_raw = getattr(patient, "birthDate", None) if patient else None
+    patient_birth_date = (
+        birth_raw.date() if isinstance(birth_raw, datetime) else birth_raw
+    )
 
     return PrescriptionResponse(
         id=prescription.id,
         clinic_id=prescription.clinicId,
+        clinic_name=clinic.name if clinic else None,
+        clinic_phone=clinic.phone if clinic else None,
         appointment_id=prescription.appointmentId,
         doctor_id=prescription.doctorId,
         patient_id=prescription.patientId,
         issued_at=ensure_utc(prescription.issuedAt),
         status=str(prescription.status),
         doctor_name=prescription.doctorNameSnapshot,
+        doctor_specialty=doctor.specialty if doctor else None,
+        doctor_email=doctor.email if doctor else None,
         doctor_crm=prescription.doctorCrmSnapshot,
         doctor_crm_uf=prescription.doctorCrmUfSnapshot,
         patient_name=prescription.patientNameSnapshot,
         patient_cpf_masked=prescription.patientCpfMaskedSnapshot,
+        patient_birth_date=patient_birth_date,
         items=items,
         content_hash=prescription.contentHash,
         verification_code=prescription.verificationCode,
@@ -136,7 +156,7 @@ async def list_prescriptions(
 
     prescriptions = await db.prescription.find_many(
         where=where,
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
         order={"issuedAt": "desc"},
     )
 
@@ -166,7 +186,7 @@ async def get_prescription(
 ) -> PrescriptionResponse:
     prescription = await db.prescription.find_first(
         where={"id": prescription_id, "clinicId": ctx.clinic_id},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not prescription:
         raise HTTPException(
@@ -246,7 +266,7 @@ async def create_prescription(
             "patientCpfMaskedSnapshot": mask_cpf(patient_cpf_plain),
             "itemsEncrypted": encrypt_json(items_dicts),
         },
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
 
     await record_audit(
@@ -276,7 +296,7 @@ async def update_prescription_draft(
 
     prescription = await db.prescription.find_first(
         where={"id": prescription_id, "clinicId": ctx.clinic_id},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not prescription:
         raise HTTPException(
@@ -303,7 +323,7 @@ async def update_prescription_draft(
     updated = await db.prescription.update(
         where={"id": prescription.id},
         data={"itemsEncrypted": encrypt_json(items_dicts)},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
 
     await record_audit(
@@ -332,7 +352,7 @@ async def sign_prescription(
 
     prescription = await db.prescription.find_first(
         where={"id": prescription_id, "clinicId": ctx.clinic_id},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not prescription:
         raise HTTPException(
@@ -397,7 +417,7 @@ async def sign_prescription(
             "signaturePayload": sig_result.signature_payload,
             "signedAt": sig_result.signed_at,
         },
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
 
     # RN-54: se esta receita retifica uma anterior, marca a anterior como SUBSTITUIDA (mantendo-a imutável)
@@ -448,7 +468,7 @@ async def correct_signed_prescription(
 
     original = await db.prescription.find_first(
         where={"id": prescription_id, "clinicId": ctx.clinic_id},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not original:
         raise HTTPException(
@@ -488,7 +508,7 @@ async def correct_signed_prescription(
             "itemsEncrypted": encrypt_json(items_dicts),
             "supersedesId": original.id,
         },
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
 
     await record_audit(
@@ -515,7 +535,7 @@ async def get_patient_shareable_prescription(
 ) -> PrescriptionResponse:
     prescription = await db.prescription.find_first(
         where={"id": prescription_id, "clinicId": ctx.clinic_id},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not prescription:
         raise HTTPException(
@@ -570,7 +590,7 @@ async def verify_prescription_public(
     code = verification_code.strip().upper()
     prescription = await db.prescription.find_unique(
         where={"verificationCode": code},
-        include={"supersededBy": True},
+        include=_PRESCRIPTION_INCLUDE,
     )
     if not prescription or not prescription.signedAt or not prescription.signaturePayload or not prescription.contentHash:
         raise HTTPException(

@@ -41,6 +41,8 @@
   .print-certificate-sheet,
   .print-certificate-sheet * {
     visibility: visible !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
   }
 
   .print-certificate-sheet {
@@ -50,7 +52,7 @@
     max-width: none !important;
     min-height: 265mm !important;
     margin: 0 !important;
-    padding: 10mm !important;
+    padding: 8mm !important;
     border: none !important;
     border-radius: 0 !important;
     box-shadow: none !important;

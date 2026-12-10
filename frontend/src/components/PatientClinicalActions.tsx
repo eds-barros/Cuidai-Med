@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
 import { PrintableMedicalCertificate } from "@/components/PrintableMedicalCertificate";
+import { PrintablePrescription } from "@/components/PrintablePrescription";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   CLINICAL_DOCUMENT_TYPE_LABELS,
@@ -68,6 +69,7 @@ export function PatientClinicalActions({
   const [docCid, setDocCid] = useState("");
   const [docCidAuth, setDocCidAuth] = useState(false);
   const [printDoc, setPrintDoc] = useState<ClinicalDocument | null>(null);
+  const [printRx, setPrintRx] = useState<Prescription | null>(null);
 
   // --- Modal Solicitação de Exames ---
   const [examOpen, setExamOpen] = useState(false);
@@ -270,15 +272,27 @@ export function PatientClinicalActions({
                         {rx.doctor_crm_uf})
                       </span>
                     </div>
-                    {rx.verification_code && (
-                      <Link
-                        href={`/verificar-receita/${rx.verification_code}`}
-                        target="_blank"
-                        className="font-mono text-xs font-semibold text-brand-700 hover:underline"
-                      >
-                        {rx.verification_code}
-                      </Link>
-                    )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {rx.verification_code && (
+                        <Link
+                          href={`/verificar-receita/${rx.verification_code}`}
+                          target="_blank"
+                          className="font-mono text-xs font-semibold text-brand-700 hover:underline"
+                        >
+                          {rx.verification_code}
+                        </Link>
+                      )}
+                      {rx.status !== "RASCUNHO" && (
+                        <button
+                          type="button"
+                          onClick={() => setPrintRx(rx)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                          Visualizar / Imprimir
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <ul className="mt-3 space-y-1.5">
                     {rx.items.map((item, idx) => (
@@ -1128,6 +1142,36 @@ export function PatientClinicalActions({
                 className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white"
               >
                 <Printer className="h-4 w-4" /> Imprimir / Salvar PDF
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+      <Modal
+        open={printRx !== null}
+        onClose={() => setPrintRx(null)}
+        title="Receita Digital Assinada"
+        maxWidthClass="max-w-4xl"
+      >
+        {printRx && (
+          <div className="space-y-4">
+            <PrintablePrescription prescription={printRx} />
+            <div className="no-print flex flex-wrap justify-end gap-2">
+              {printRx.verification_code && (
+                <Link
+                  href={`/verificar-receita/${printRx.verification_code}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-xs font-semibold text-brand-800 hover:bg-brand-100"
+                >
+                  Abrir verificação pública
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+              >
+                <Printer className="h-4 w-4" aria-hidden="true" /> Imprimir / Salvar PDF
               </button>
             </div>
           </div>
