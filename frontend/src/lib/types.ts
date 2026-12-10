@@ -240,6 +240,8 @@ export type ClinicalDocumentType =
 export interface ClinicalDocument {
   id: string;
   clinic_id: string;
+  clinic_name?: string;
+  clinic_phone?: string | null;
   patient_id: string;
   appointment_id: string | null;
   author_doctor_id: string;
@@ -250,10 +252,13 @@ export interface ClinicalDocument {
   cid_code: string | null;
   cid_authorized: boolean;
   doctor_name: string;
+  doctor_specialty?: string | null;
   doctor_crm: string;
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  verification_code?: string | null;
+  verification_url?: string | null;
   status: "EMITIDO" | "CANCELADO";
   cancel_reason: string | null;
   issued_at: string;

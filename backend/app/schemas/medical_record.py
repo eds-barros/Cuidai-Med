@@ -147,6 +147,8 @@ class ClinicalDocumentCreateRequest(BaseModel):
 class ClinicalDocumentResponse(BaseModel):
     id: str
     clinic_id: str
+    clinic_name: str = ""
+    clinic_phone: str | None = None
     patient_id: str
     appointment_id: str | None = None
     author_doctor_id: str
@@ -157,10 +159,13 @@ class ClinicalDocumentResponse(BaseModel):
     cid_code: str | None = None
     cid_authorized: bool = False
     doctor_name: str
+    doctor_specialty: str | None = None
     doctor_crm: str
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    verification_code: str | None = None
+    verification_url: str | None = None
     status: str
     cancel_reason: str | None = None
     issued_at: datetime

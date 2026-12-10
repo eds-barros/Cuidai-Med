@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import hashlib
+import secrets
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 
 from app.core.audit import record_audit
+from app.core.config import get_settings
 from app.core.crypto import decrypt_json, decrypt_text, encrypt_json, mask_cpf
 from app.core.database import get_db
 from app.core.security import (
@@ -110,11 +113,25 @@ def _to_medical_record_response(record: Any) -> MedicalRecordResponse:
     )
 
 
-def _to_document_response(doc: Any) -> ClinicalDocumentResponse:
+def _generate_doc_verification_code() -> str:
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    return "".join(secrets.choice(alphabet) for _ in range(11))
+
+
+def _to_document_response(doc: Any, clinic: Any | None = None) -> ClinicalDocumentResponse:
     decrypted = decrypt_json(doc.contentEncrypted)
+    code = decrypted.get("verification_code") or (
+        hashlib.sha256(doc.id.encode("utf-8")).hexdigest()[:11].upper()
+    )
+    app_base = get_settings().next_public_app_url.rstrip("/")
+    verification_url = f"{app_base}/verificar-documento/{code}"
+    clinic_name = decrypted.get("clinic_name") or (clinic.name if clinic else "CuidaíMed")
+    clinic_phone = decrypted.get("clinic_phone") or (clinic.phone if clinic else None)
     return ClinicalDocumentResponse(
         id=doc.id,
         clinic_id=doc.clinicId,
+        clinic_name=clinic_name,
+        clinic_phone=clinic_phone,
         patient_id=doc.patientId,
         appointment_id=doc.appointmentId,
         author_doctor_id=doc.authorDoctorId,
@@ -125,10 +142,13 @@ def _to_document_response(doc: Any) -> ClinicalDocumentResponse:
         cid_code=decrypted.get("cid_code"),
         cid_authorized=bool(decrypted.get("cid_authorized", False)),
         doctor_name=doc.doctorNameSnapshot,
+        doctor_specialty=decrypted.get("doctor_specialty"),
         doctor_crm=doc.doctorCrmSnapshot,
         doctor_crm_uf=doc.doctorCrmUfSnapshot,
         patient_name=doc.patientNameSnapshot,
         patient_cpf_masked=doc.patientCpfMaskedSnapshot,
+        verification_code=code,
+        verification_url=verification_url,
         status=str(doc.status),
         cancel_reason=doc.cancelReason,
         issued_at=ensure_utc(doc.issuedAt),
@@ -578,7 +598,7 @@ async def list_patient_clinical_documents(
         entity_id=patient.id,
         metadata={"event": "clinical_documents_list", "count": len(docs)},
     )
-    return [_to_document_response(d) for d in docs]
+    return [_to_document_response(d, ctx.clinic) for d in docs]
 
 
 @router.post(
@@ -598,11 +618,16 @@ async def create_clinical_document(
     await _ensure_optional_appointment(db, payload.appointment_id, ctx.clinic_id, patient.id)
 
     cpf_masked = mask_cpf(decrypt_text(patient.cpfEncrypted))
+    verification_code = _generate_doc_verification_code()
     content_data = {
         "body_text": payload.body_text.strip(),
         "days_off": payload.days_off,
         "cid_code": payload.cid_code.strip().upper() if payload.cid_code and payload.cid_authorized else None,
         "cid_authorized": payload.cid_authorized,
+        "doctor_specialty": doctor.specialty,
+        "clinic_name": ctx.clinic.name,
+        "clinic_phone": ctx.clinic.phone,
+        "verification_code": verification_code,
     }
     doc = await db.clinicaldocument.create(
         data={
@@ -628,9 +653,13 @@ async def create_clinical_document(
         action="CREATE",
         entity_type="MEDICAL_RECORD",
         entity_id=doc.id,
-        metadata={"event": "clinical_document_issued", "type": payload.document_type},
+        metadata={
+            "event": "clinical_document_issued",
+            "type": payload.document_type,
+            "verification_code": verification_code,
+        },
     )
-    return _to_document_response(doc)
+    return _to_document_response(doc, ctx.clinic)
 
 
 @router.post(
@@ -671,7 +700,7 @@ async def cancel_clinical_document(
         entity_id=doc.id,
         metadata={"event": "clinical_document_cancelled"},
     )
-    return _to_document_response(updated)
+    return _to_document_response(updated, ctx.clinic)
 
 
 # ============================================================

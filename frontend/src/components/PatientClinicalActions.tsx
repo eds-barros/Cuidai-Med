@@ -14,6 +14,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { PrintableMedicalCertificate } from "@/components/PrintableMedicalCertificate";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   CLINICAL_DOCUMENT_TYPE_LABELS,
@@ -311,10 +312,16 @@ export function PatientClinicalActions({
             <button
               type="button"
               onClick={() => {
+                const todayBR = new Intl.DateTimeFormat("pt-BR", {
+                  day: "2-digit",
+                  month: "2-digit",
+                  year: "numeric",
+                  timeZone: "America/Sao_Paulo",
+                }).format(new Date());
                 setDocType("ATESTADO_MEDICO");
                 setDocTitle("Atestado Médico");
                 setDocBody(
-                  `Atesto para os devidos fins que o(a) paciente ${patientName} esteve sob meus cuidados médicos nesta data, necessitando de afastamento de suas atividades.`
+                  `Atesto que o(a) paciente ${patientName}, esteve sob cuidados médicos no dia ${todayBR} e deverá permanecer em repouso pelo período de 1 dia(s).`
                 );
                 setDocDaysOff("1");
                 setDocCid("");
@@ -996,45 +1003,23 @@ export function PatientClinicalActions({
         open={printDoc !== null}
         onClose={() => setPrintDoc(null)}
         title={printDoc?.title ?? "Documento Clínico"}
-        maxWidthClass="max-w-2xl"
+        maxWidthClass="max-w-4xl"
       >
         {printDoc && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 p-5 text-sm">
-              <p className="text-xs font-bold uppercase text-brand-700">
-                CuidaíMed • {CLINICAL_DOCUMENT_TYPE_LABELS[printDoc.document_type]}
-              </p>
-              <h3 className="mt-1 text-lg font-bold text-slate-900">{printDoc.title}</h3>
-              <p className="mt-1 text-xs text-slate-600">
-                Paciente: <strong>{printDoc.patient_name}</strong> (CPF{" "}
-                {printDoc.patient_cpf_masked}) • Emitido em {formatDateTimeBR(printDoc.issued_at)}
-              </p>
-              <p className="mt-4 whitespace-pre-wrap leading-relaxed text-slate-800">
-                {printDoc.body_text}
-              </p>
-              {printDoc.days_off !== null && printDoc.days_off > 0 && (
-                <p className="mt-3 text-xs font-semibold text-slate-800">
-                  Período de afastamento recomendado: {printDoc.days_off} dia(s).
-                </p>
-              )}
-              {printDoc.cid_code && (
-                <p className="mt-1 text-xs text-slate-700">
-                  CID-10 (com autorização do paciente):{" "}
-                  <strong className="font-mono">{printDoc.cid_code}</strong>
-                </p>
-              )}
-              <div className="mt-6 border-t border-slate-200 pt-3 text-xs text-slate-700">
-                <p className="font-bold">{printDoc.doctor_name}</p>
-                <p>
-                  CRM {printDoc.doctor_crm}/{printDoc.doctor_crm_uf}
-                </p>
-              </div>
-            </div>
-            <div className="no-print flex justify-end">
+            <PrintableMedicalCertificate document={printDoc} />
+            <div className="no-print flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPrintDoc(null)}
+                className="rounded-lg border border-slate-300 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Fechar
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
               >
                 <Printer className="h-4 w-4" /> Imprimir / Salvar PDF
               </button>

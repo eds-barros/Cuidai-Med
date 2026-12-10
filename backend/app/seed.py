@@ -418,7 +418,7 @@ async def seed_with_db(db: Any) -> None:
         }
     )
 
-    # Documento clínico (Declaração de Comparecimento), Solicitação de Exames e Encaminhamento RAS
+    # Documentos clínicos (Atestado Médico + Declaração de Comparecimento), Solicitação de Exames e Encaminhamento RAS
     cpf_maria_masked = mask_cpf(cpf_maria)
     await db.clinicaldocument.create(
         data={
@@ -426,14 +426,50 @@ async def seed_with_db(db: Any) -> None:
             "patientId": patient_maria.id,
             "appointmentId": appt_realizada.id,
             "authorDoctorId": dr_ricardo.id,
+            "documentType": "ATESTADO_MEDICO",
+            "title": "Atestado Médico",
+            "contentEncrypted": encrypt_json(
+                {
+                    "body_text": (
+                        f"Atesto que o(a) paciente {patient_maria.name}, portador(a) do CPF "
+                        f"{cpf_maria_masked}, esteve sob cuidados médicos no dia "
+                        f"{past_day.strftime('%d/%m/%Y')} e deverá permanecer em repouso pelo período de 2 dia(s)."
+                    ),
+                    "days_off": 2,
+                    "cid_code": "G44.2",
+                    "cid_authorized": True,
+                    "doctor_specialty": dr_ricardo.specialty,
+                    "clinic_name": clinic_sp.name,
+                    "clinic_phone": clinic_sp.phone,
+                    "verification_code": "CMAT2026X9K",
+                }
+            ),
+            "doctorNameSnapshot": dr_ricardo.name,
+            "doctorCrmSnapshot": dr_ricardo.crm,
+            "doctorCrmUfSnapshot": dr_ricardo.crmUf,
+            "patientNameSnapshot": patient_maria.name,
+            "patientCpfMaskedSnapshot": cpf_maria_masked,
+            "issuedAt": past_day.astimezone(timezone.utc),
+        }
+    )
+    await db.clinicaldocument.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "appointmentId": appt_realizada.id,
+            "authorDoctorId": dr_ricardo.id,
             "documentType": "DECLARACAO_COMPARECIMENTO",
-            "title": "Declaração de Comparecimento à Consulta Médica",
+            "title": "Declaração de Comparecimento",
             "contentEncrypted": encrypt_json(
                 {
                     "body_text": "Declaro para os devidos fins que a paciente Maria Eduarda Oliveira compareceu a atendimento médico nesta unidade no período matutino.",
                     "days_off": 0,
                     "cid_code": None,
                     "cid_authorized": False,
+                    "doctor_specialty": dr_ricardo.specialty,
+                    "clinic_name": clinic_sp.name,
+                    "clinic_phone": clinic_sp.phone,
+                    "verification_code": "CMDC2026P4M",
                 }
             ),
             "doctorNameSnapshot": dr_ricardo.name,

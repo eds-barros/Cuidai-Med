@@ -21,7 +21,39 @@
 }
 
 @media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  body {
+    background: #ffffff !important;
+  }
+
+  body:has(.print-certificate-sheet) * {
+    visibility: hidden;
+  }
+
+  .print-certificate-sheet,
+  .print-certificate-sheet * {
+    visibility: visible !important;
+  }
+
+  .print-certificate-sheet {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 265mm !important;
+    margin: 0 !important;
+    padding: 10mm !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
   }
 }
