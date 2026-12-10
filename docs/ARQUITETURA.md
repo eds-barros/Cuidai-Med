@@ -73,14 +73,18 @@ erDiagram
     User ||--o| Doctor : perfil_medico
     Clinic ||--o{ ClinicDoctor : vincula
     Doctor ||--o{ ClinicDoctor : atua_em
+    Clinic ||--o{ Specialty : cataloga
+    Clinic ||--o{ Procedure : oferece
     Clinic ||--o{ Patient : cadastra
     Clinic ||--o{ Appointment : agenda
     Doctor ||--o{ Appointment : atende
+    Procedure ||--o{ Appointment : realiza
     Patient ||--o{ Appointment : comparece
     Appointment ||--o| MedicalRecord : gera
     MedicalRecord ||--o{ MedicalRecordVersion : versiona
     Appointment ||--o{ Prescription : origina
     Prescription ||--o| Prescription : retifica_supersedes
+    Clinic ||--o{ FinancialEntry : movimenta
     Clinic ||--o{ AuditLog : audita
 ```
 
@@ -237,6 +241,12 @@ sequenceDiagram
 | Receitas | `POST` | `/api/v1/prescriptions/{id}/correct` | `MEDICO` (autor) | Nova receita vinculada (`RN-54`) |
 | Receitas | `GET` | `/api/v1/prescriptions/{id}/patient-document` | Todos | Entrega bloqueada sem assinatura (`RN-53`) |
 | Público | `GET` | `/api/v1/public/prescriptions/verify/{code}` | Público | Validação de autenticidade e QR (`RN-55`) |
+| Especialidades | `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/specialties[/{id}]` | Todos / `GESTOR` | Catálogo de especialidades por clínica (`RN-00`, `RN-03`) |
+| Procedimentos | `GET` / `POST` / `PATCH` / `DELETE` | `/api/v1/procedures[/{id}]` | Todos / `GESTOR` | Exames e procedimentos agendáveis na mesma agenda (`RN-00`, `RN-03`) |
+| Financeiro | `GET` | `/api/v1/financial/summary` | `GESTOR`, `SECRETARIA` | Resumo de caixa e pendências em BRL |
+| Financeiro | `GET` / `POST` / `PATCH` | `/api/v1/financial/entries[/{id}]` | `GESTOR` (todos), `SECRETARIA` (`RECEBER`) | Contas a Receber e Contas a Pagar (`RN-00`, `RN-01`) |
+| Financeiro | `POST` | `/api/v1/financial/entries/{id}/settle` | `GESTOR`, `SECRETARIA` (`RECEBER`) | Baixa (recebimento ou pagamento) |
+| Financeiro | `POST` | `/api/v1/financial/entries/{id}/cancel` | `GESTOR`, `SECRETARIA` (`RECEBER`) | Cancelamento com motivo sem exclusão física (`RN-03`) |
 
 ---
 

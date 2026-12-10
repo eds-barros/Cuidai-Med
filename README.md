@@ -9,15 +9,16 @@ SaaS web responsivo (desktop, tablet e celular) em **português do Brasil (`pt-B
 
 ---
 
-## Escopo do MVP
+## Escopo Entregue
 
 1. **Multi-clínica, perfis e auditoria (`RN-00` a `RN-13`):** isolamento rigoroso por clínica (`X-Clinic-Id`), perfis `Gestor da clínica`, `Médico` e `Secretária / Recepcionista`, criptografia AES-256-GCM em repouso (LGPD art. 11), inativação sem exclusão física e trilha de auditoria.
-2. **Cadastro de médicos e pacientes (`RN-20` a `RN-32`):** unicidade global de `CRM + UF`, vínculo multi-clínica de médicos, validação de CPF brasileiro, detecção e bloqueio de duplicidade de paciente por CPF na clínica.
-3. **Agenda de consultas e lembretes (`RN-40` a `RN-46`):** visualização por dia e semana, bloqueio de sobreposição por médico, horários/duração por médico, 5 status (`agendada`, `confirmada`, `realizada`, `faltou`, `cancelada` com motivo), bloqueio de "faltou" para consultas futuras, confirmação manual e camada isolada de envio de lembretes.
+2. **Cadastro de médicos, especialidades e pacientes (`RN-20` a `RN-32`):** unicidade global de `CRM + UF`, vínculo multi-clínica de médicos, catálogo de especialidades por clínica (16 pré-cadastradas + cadastro de novas) com filtro/agrupamento por especialidade, validação de CPF brasileiro e bloqueio de duplicidade de paciente por CPF na clínica.
+3. **Procedimentos/Exames e Agenda Unificada (`RN-40` a `RN-46`):** cadastro de exames e procedimentos (exame de sangue, raio-x, tomografia, ultrassonografia, ECG etc. com duração padrão e preparo), **calendário visual mensal** sincronizado com a lista por dia/semana, agendamento unificado de consultas e exames na mesma agenda, bloqueio de sobreposição, 5 status (`agendada`, `confirmada`, `realizada`, `faltou`, `cancelada` com motivo), confirmação manual e camada isolada de envio de lembretes.
 4. **Prontuário eletrônico mínimo (`RN-60` a `RN-64`):** vinculado à consulta `realizada`, histórico cronológico do paciente, edição versionada exclusivamente pelo médico autor preservando versões anteriores, restrito a médicos da clínica e auditado.
 5. **Receita digital assinada (`RN-50` a `RN-55`):** vinculada à consulta pelo médico autor, camada isolada de assinatura ICP-Brasil em nuvem, bloqueio de entrega sem assinatura válida, imutabilidade após assinatura com fluxo de retificação vinculada e página pública de verificação com QR Code (`/verificar-receita/{codigo}`).
+6. **Área Financeira em BRL (`R$`):** **Contas a Receber** (consultas/exames particulares, repasses de planos de saúde e outros recebimentos, com vínculo opcional à agenda/paciente) e **Contas a Pagar** (materiais de expediente, insumos para procedimentos, patrimônio/equipamentos e despesas), resumo de caixa realizado/previsto, baixa com forma de pagamento e cancelamento auditado sem exclusão física (`RN-03`).
 
-> **Fora do MVP (não implementado):** telemedicina por vídeo, faturamento TISS / operadoras, prontuário com anexos ou modelos por especialidade.
+> **Fora do MVP (não implementado):** telemedicina por vídeo, faturamento TISS / integração com operadoras, prontuário com anexos ou modelos por especialidade.
 
 ---
 
