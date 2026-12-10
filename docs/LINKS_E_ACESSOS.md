@@ -21,7 +21,8 @@ Ao executar `docker compose up --build`, os serviços ficam disponíveis nos end
 
 | Serviço / Tela | URL | Acesso | Descrição |
 |---|---|---|---|
-| **Frontend Web (Início)** | http://localhost:3007 | Redireciona | Encaminha para `/agenda` (autenticado) ou `/login` |
+| **Frontend Web (Início)** | http://localhost:3007 | Redireciona | Encaminha para `/dashboard` (autenticado) ou `/login` |
+| **Dashboard Gerencial e Clínico** | http://localhost:3007/dashboard | Todos os perfis (RBAC) | KPIs da agenda e faltas, gráfico diário, próximos atendimentos, alertas, financeiro (`GESTOR`/`SECRETARIA`), painel PEP (`MEDICO`) e auditoria (`GESTOR`) |
 | **Login e Criação de Clínica** | http://localhost:3007/login | Público | Autenticação JWT e cadastro de nova conta/clínica |
 | **Agenda de Consultas** | http://localhost:3007/agenda | Todos os perfis | Visão Dia/Semana, filtro por médico/clínica, confirmação manual e lembretes |
 | **Cadastro de Médicos** | http://localhost:3007/medicos | Todos (`GESTOR` edita) | CRM/UF único, vínculo multi-clínica, filtro por especialidade e horários |

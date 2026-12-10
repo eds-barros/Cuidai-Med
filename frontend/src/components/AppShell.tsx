@@ -9,6 +9,7 @@ import {
   ClipboardList,
   FileSignature,
   FlaskConical,
+  LayoutDashboard,
   LogOut,
   Menu,
   Stethoscope,
@@ -27,6 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
+    { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, visible: true },
     { href: "/agenda", label: "Agenda", icon: CalendarDays, visible: true },
     { href: "/pacientes", label: "Pacientes", icon: Users, visible: true },
     {
@@ -70,7 +72,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         className="no-print hidden w-72 shrink-0 flex-col border-r border-slate-200 bg-white lg:flex"
       >
         <div className="border-b border-slate-200 px-6 py-5">
-          <Link href="/agenda" className="flex items-center gap-2.5">
+          <Link href="/dashboard" className="flex items-center gap-2.5">
             <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 font-bold text-white shadow-sm">
               CM
             </span>

@@ -486,3 +486,142 @@ export interface AuditLog {
   metadata: Record<string, unknown> | null;
   created_at: string;
 }
+
+export interface DashboardAlertItem {
+  severity: "info" | "warning" | "danger";
+  title: string;
+  detail: string;
+  href: string;
+}
+
+export interface DashboardDailyPoint {
+  date: string;
+  label: string;
+  consultas: number;
+  procedimentos: number;
+  realizadas: number;
+  faltas: number;
+  total: number;
+}
+
+export interface DashboardStatusItem {
+  status: AppointmentStatus;
+  label: string;
+  count: number;
+  pct: number;
+}
+
+export interface DashboardUpcomingAppointment {
+  id: string;
+  type: AppointmentType;
+  start_time: string;
+  status: AppointmentStatus;
+  patient_id: string;
+  patient_name: string;
+  doctor_name: string | null;
+  doctor_specialty: string | null;
+  procedure_name: string | null;
+  confirmed: boolean;
+  reminder_sent: boolean;
+}
+
+export interface DashboardBreakdownItem {
+  name: string;
+  total: number;
+  completed: number;
+  no_show: number;
+}
+
+export interface DashboardAgendaMetrics {
+  today_total: number;
+  today_consultas: number;
+  today_procedimentos: number;
+  today_confirmed: number;
+  today_pending_confirmation: number;
+  today_completed: number;
+  period_total: number;
+  period_consultas: number;
+  period_procedimentos: number;
+  period_completed: number;
+  period_no_show: number;
+  period_cancelled: number;
+  period_confirmed: number;
+  period_scheduled: number;
+  no_show_rate_pct: number;
+  confirmation_rate_pct: number;
+  reminders_sent_period: number;
+  unconfirmed_upcoming_count: number;
+  daily_series: DashboardDailyPoint[];
+  status_breakdown: DashboardStatusItem[];
+  upcoming_appointments: DashboardUpcomingAppointment[];
+  by_specialty: DashboardBreakdownItem[];
+  by_doctor: DashboardBreakdownItem[];
+}
+
+export interface DashboardEntityCounts {
+  active_patients: number;
+  new_patients_period: number;
+  active_doctors: number;
+  active_specialties: number;
+  active_procedures: number;
+  prescriptions_signed_period: number;
+  prescriptions_draft_count: number;
+}
+
+export interface DashboardDueFinancialItem {
+  id: string;
+  type: FinancialEntryType;
+  category: FinancialCategory;
+  description: string;
+  counterparty: string | null;
+  amount_cents: number;
+  due_date: string;
+  is_overdue: boolean;
+}
+
+export interface DashboardFinancialMetrics {
+  can_view_payables: boolean;
+  receivable_settled_cents: number;
+  receivable_pending_cents: number;
+  receivable_overdue_cents: number;
+  receivable_overdue_count: number;
+  payable_settled_cents: number | null;
+  payable_pending_cents: number | null;
+  payable_overdue_cents: number | null;
+  payable_overdue_count: number | null;
+  net_settled_cents: number | null;
+  projected_balance_cents: number | null;
+  upcoming_due_entries: DashboardDueFinancialItem[];
+}
+
+export interface DashboardClinicalMetrics {
+  my_appointments_today: number;
+  my_completed_period: number;
+  my_pending_records_count: number;
+  my_draft_prescriptions_count: number;
+  documents_issued_period: number;
+  pending_exam_requests_count: number;
+  active_referrals_count: number;
+}
+
+export interface DashboardAuditEntry {
+  id: string;
+  action: string;
+  entity_type: string;
+  user_name: string | null;
+  created_at: string;
+}
+
+export interface DashboardOverview {
+  clinic_id: string;
+  clinic_name: string;
+  role: ClinicRole;
+  period_days: number;
+  reference_date: string;
+  agenda: DashboardAgendaMetrics;
+  entities: DashboardEntityCounts;
+  financial: DashboardFinancialMetrics | null;
+  clinical: DashboardClinicalMetrics | null;
+  alerts: DashboardAlertItem[];
+  recent_audit: DashboardAuditEntry[];
+}

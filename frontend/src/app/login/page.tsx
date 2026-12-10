@@ -24,7 +24,7 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (!loading && user) {
-      router.replace("/agenda");
+      router.replace("/dashboard");
     }
   }, [user, loading, router]);
 
@@ -45,7 +45,7 @@ export default function LoginPage() {
           password,
         });
       }
-      router.replace("/agenda");
+      router.replace("/dashboard");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Não foi possível concluir o acesso.");
     } finally {
