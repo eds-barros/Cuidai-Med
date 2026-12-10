@@ -4,6 +4,7 @@ SaaS web responsivo (desktop, tablet e celular) em **português do Brasil (`pt-B
 
 - **Repositório GitHub:** https://github.com/eds-barros/Cuidai-Med.git
 - **Arquitetura, Diagramas e Catálogo da API:** [docs/ARQUITETURA.md](docs/ARQUITETURA.md)
+- **Segurança, LGPD e Relatório de Auditoria:** [docs/SEGURANCA.md](docs/SEGURANCA.md)
 - **Links, URLs, Portas e Credenciais de Acesso:** [docs/LINKS_E_ACESSOS.md](docs/LINKS_E_ACESSOS.md)
 - **Premissas `[SUPOR]` e Perguntas em Aberto:** [docs/PREMISSAS_SUPOR.md](docs/PREMISSAS_SUPOR.md)
 

@@ -9,6 +9,7 @@ Este documento centraliza todos os **links do repositório**, **URLs locais e po
 - **Repositório GitHub:** https://github.com/eds-barros/Cuidai-Med.git
 - **Visão Geral (README):** [README.md](../README.md)
 - **Documentação de Arquitetura e API:** [docs/ARQUITETURA.md](./ARQUITETURA.md)
+- **Documento de Segurança e Conformidade LGPD:** [docs/SEGURANCA.md](./SEGURANCA.md)
 - **Premissas `[SUPOR]` e Perguntas em Aberto:** [docs/PREMISSAS_SUPOR.md](./PREMISSAS_SUPOR.md)
 - **Schema Prisma (PostgreSQL):** [backend/prisma/schema.prisma](../backend/prisma/schema.prisma)
 - **Orquestração Docker:** [docker-compose.yml](../docker-compose.yml)
