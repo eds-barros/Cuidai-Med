@@ -203,3 +203,97 @@ async def test_rn40_overlap_rn42_cancel_reason_rn43_noshow_rn46_confirm_and_remi
     assert day_view.status_code == 200
     # Inclui a cancelada (preservada por RN-42) e a nova agendada
     assert len(day_view.json()) == 2
+
+
+@pytest.mark.asyncio
+async def test_procedures_catalog_and_unified_exam_scheduling(client):
+    token, clinic_id, doctor_id, p1_id, p2_id = await _setup_clinic_doctor_patient(client)
+    headers = auth_headers(token, clinic_id)
+
+    # Procedimentos padrão já vêm pré-cadastrados (Exame de Sangue, Raio-X, Tomografia...)
+    procs_resp = await client.get("/api/v1/procedures", headers=headers)
+    assert procs_resp.status_code == 200
+    proc_names = {p["name"] for p in procs_resp.json()}
+    assert "Raio-X" in proc_names
+    assert "Tomografia Computadorizada" in proc_names
+
+    # Cadastra novo procedimento customizado
+    custom = await client.post(
+        "/api/v1/procedures",
+        headers=headers,
+        json={
+            "name": "Densitometria Óssea",
+            "category": "EXAME_IMAGEM",
+            "default_duration_minutes": 25,
+            "preparation_notes": "Evitar suplementos de cálcio 24h antes.",
+        },
+    )
+    assert custom.status_code == 201
+    proc_id = custom.json()["id"]
+
+    # Duplicidade bloqueada
+    dup = await client.post(
+        "/api/v1/procedures",
+        headers=headers,
+        json={"name": "densitometria ossea", "category": "EXAME_IMAGEM"},
+    )
+    assert dup.status_code == 409
+
+    # Agenda procedimento/exame SEM médico específico na mesma agenda
+    exam_start = _next_weekday_brt(4, hour=10, minute=0)
+    exam_appt = await client.post(
+        "/api/v1/appointments",
+        headers=headers,
+        json={
+            "type": "PROCEDIMENTO",
+            "procedure_id": proc_id,
+            "patient_id": p1_id,
+            "start_time": exam_start.isoformat(),
+            "notes": "Pedido médico anexo na recepção",
+        },
+    )
+    assert exam_appt.status_code == 201
+    body = exam_appt.json()
+    assert body["type"] == "PROCEDIMENTO"
+    assert body["procedure_name"] == "Densitometria Óssea"
+    assert body["doctor_id"] is None
+
+    # Bloqueia sobreposição de horário para o mesmo paciente
+    overlap_patient = await client.post(
+        "/api/v1/appointments",
+        headers=headers,
+        json={
+            "type": "PROCEDIMENTO",
+            "procedure_id": proc_id,
+            "patient_id": p1_id,
+            "start_time": (exam_start + timedelta(minutes=10)).isoformat(),
+        },
+    )
+    assert overlap_patient.status_code == 409
+
+    # Lembrete para exame funciona com texto adequado
+    rem = await client.post(
+        f"/api/v1/appointments/{body['id']}/send-reminder",
+        headers=headers,
+        json={},
+    )
+    assert rem.status_code == 200
+    assert "Densitometria Óssea" in rem.json()["message_preview"]
+
+    # Filtro por type=PROCEDIMENTO na mesma agenda
+    brt = timezone(timedelta(hours=-3))
+    target_day = exam_start.astimezone(brt).date().isoformat()
+    filtered = await client.get(
+        "/api/v1/appointments",
+        params={"view": "day", "date": target_day, "type": "PROCEDIMENTO"},
+        headers=headers,
+    )
+    assert filtered.status_code == 200
+    assert len(filtered.json()) == 1
+    assert filtered.json()[0]["procedure_id"] == proc_id
+
+    # Inativação lógica do procedimento (RN-03)
+    deact = await client.delete(f"/api/v1/procedures/{proc_id}", headers=headers)
+    assert deact.status_code == 200
+    assert deact.json()["is_active"] is False
+

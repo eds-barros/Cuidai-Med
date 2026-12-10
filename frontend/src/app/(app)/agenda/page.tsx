@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   Bell,
   CalendarDays,
@@ -12,7 +13,10 @@ import {
   ClipboardList,
   Columns2,
   FileSignature,
+  FlaskConical,
+  Info,
   List,
+  Stethoscope,
   UserX,
   XCircle,
 } from "lucide-react";
@@ -24,24 +28,32 @@ import {
   APPOINTMENT_STATUS_META,
   formatDateBR,
   formatTimeBR,
+  PROCEDURE_CATEGORY_LABELS,
   REMINDER_CHANNEL_LABELS,
   toISODateLocal,
 } from "@/lib/formatters";
 import type {
   Appointment,
+  AppointmentType,
   Doctor,
   Patient,
+  Procedure,
   ReminderDispatchResult,
   Specialty,
 } from "@/lib/types";
 
 type LayoutMode = "split" | "calendar" | "list";
 
-export default function AgendaPage() {
+function AgendaContent() {
+  const searchParams = useSearchParams();
+  const initialAction = searchParams.get("agendar");
+  const initialProcedureId = searchParams.get("procedure_id") ?? "";
+
   const { activeClinicId, user, role } = useAuth();
   const [view, setView] = useState<"day" | "week">("day");
   const [layoutMode, setLayoutMode] = useState<LayoutMode>("split");
   const [referenceDate, setReferenceDate] = useState<string>(() => toISODateLocal(new Date()));
+  const [selectedType, setSelectedType] = useState<"" | AppointmentType>("");
   const [selectedSpecialty, setSelectedSpecialty] = useState<string>("");
   const [selectedDoctorId, setSelectedDoctorId] = useState<string>("");
 
@@ -49,19 +61,23 @@ export default function AgendaPage() {
   const [monthAppointments, setMonthAppointments] = useState<Appointment[]>([]);
   const [doctors, setDoctors] = useState<Doctor[]>([]);
   const [specialties, setSpecialties] = useState<Specialty[]>([]);
+  const [procedures, setProcedures] = useState<Procedure[]>([]);
   const [patients, setPatients] = useState<Patient[]>([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Modal: Nova consulta
+  // Modal: Novo agendamento (Consulta ou Procedimento/Exame)
   const [createOpen, setCreateOpen] = useState(false);
+  const [modalType, setModalType] = useState<AppointmentType>("CONSULTA");
   const [modalSpecialty, setModalSpecialty] = useState("");
   const [newDoctorId, setNewDoctorId] = useState("");
+  const [newProcedureId, setNewProcedureId] = useState("");
   const [newPatientId, setNewPatientId] = useState("");
   const [newDate, setNewDate] = useState(() => toISODateLocal(new Date()));
   const [newTime, setNewTime] = useState("09:00");
   const [newNotes, setNewNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [handledDeepLink, setHandledDeepLink] = useState(false);
 
   // Modal: Cancelamento (RN-42)
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
@@ -77,6 +93,10 @@ export default function AgendaPage() {
     try {
       const qsList = new URLSearchParams({ view, date: referenceDate });
       const qsMonth = new URLSearchParams({ view: "month", date: referenceDate });
+      if (selectedType) {
+        qsList.set("type", selectedType);
+        qsMonth.set("type", selectedType);
+      }
       if (selectedDoctorId) {
         qsList.set("doctor_id", selectedDoctorId);
         qsMonth.set("doctor_id", selectedDoctorId);
@@ -86,17 +106,20 @@ export default function AgendaPage() {
         qsMonth.set("specialty", selectedSpecialty);
       }
 
-      const [apptsData, monthData, docsData, specsData, patsData] = await Promise.all([
-        apiFetch<Appointment[]>(`/appointments?${qsList.toString()}`),
-        apiFetch<Appointment[]>(`/appointments?${qsMonth.toString()}`),
-        apiFetch<Doctor[]>("/doctors"),
-        apiFetch<Specialty[]>("/specialties"),
-        apiFetch<Patient[]>("/patients"),
-      ]);
+      const [apptsData, monthData, docsData, specsData, procsData, patsData] =
+        await Promise.all([
+          apiFetch<Appointment[]>(`/appointments?${qsList.toString()}`),
+          apiFetch<Appointment[]>(`/appointments?${qsMonth.toString()}`),
+          apiFetch<Doctor[]>("/doctors"),
+          apiFetch<Specialty[]>("/specialties"),
+          apiFetch<Procedure[]>("/procedures"),
+          apiFetch<Patient[]>("/patients"),
+        ]);
       setAppointments(apptsData);
       setMonthAppointments(monthData);
       setDoctors(docsData);
       setSpecialties(specsData);
+      setProcedures(procsData);
       setPatients(patsData);
     } catch (err) {
       setFeedback({
@@ -106,7 +129,25 @@ export default function AgendaPage() {
     } finally {
       setLoading(false);
     }
-  }, [activeClinicId, view, referenceDate, selectedDoctorId, selectedSpecialty]);
+  }, [activeClinicId, view, referenceDate, selectedType, selectedDoctorId, selectedSpecialty]);
+
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
+
+  // Abre modal automaticamente se veio da tela de Procedimentos (?agendar=procedimento)
+  useEffect(() => {
+    if (handledDeepLink || loading) return;
+    if (initialAction === "procedimento") {
+      setHandledDeepLink(true);
+      setModalType("PROCEDIMENTO");
+      setNewProcedureId(initialProcedureId || procedures[0]?.id || "");
+      setNewDoctorId("");
+      setNewPatientId(patients[0]?.id ?? "");
+      setNewDate(referenceDate);
+      setCreateOpen(true);
+    }
+  }, [handledDeepLink, loading, initialAction, initialProcedureId, procedures, patients, referenceDate]);
 
   const availableSpecialties = useMemo(() => {
     const counts = new Map<string, number>();
@@ -134,9 +175,10 @@ export default function AgendaPage() {
     );
   }, [doctors, modalSpecialty]);
 
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
+  const selectedModalProcedure = useMemo(
+    () => procedures.find((p) => p.id === newProcedureId) ?? null,
+    [procedures, newProcedureId]
+  );
 
   const shiftDate = (days: number) => {
     const base = new Date(`${referenceDate}T12:00:00`);
@@ -175,22 +217,39 @@ export default function AgendaPage() {
       const isoLocal = `${newDate}T${newTime}:00-03:00`;
       await apiFetch<Appointment>("/appointments", {
         method: "POST",
-        body: {
-          doctor_id: newDoctorId,
-          patient_id: newPatientId,
-          start_time: isoLocal,
-          notes: newNotes || undefined,
-        },
+        body:
+          modalType === "CONSULTA"
+            ? {
+                type: "CONSULTA",
+                doctor_id: newDoctorId,
+                patient_id: newPatientId,
+                start_time: isoLocal,
+                notes: newNotes || undefined,
+              }
+            : {
+                type: "PROCEDIMENTO",
+                procedure_id: newProcedureId,
+                doctor_id: newDoctorId || null,
+                patient_id: newPatientId,
+                start_time: isoLocal,
+                notes: newNotes || undefined,
+              },
       });
       setCreateOpen(false);
       setNewNotes("");
       setReferenceDate(newDate);
-      setFeedback({ type: "ok", text: "Consulta agendada com sucesso." });
+      setFeedback({
+        type: "ok",
+        text:
+          modalType === "PROCEDIMENTO"
+            ? "Procedimento/exame agendado com sucesso na agenda."
+            : "Consulta agendada com sucesso.",
+      });
       await loadData();
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Erro ao agendar consulta.",
+        text: err instanceof ApiError ? err.message : "Erro ao salvar agendamento.",
       });
     } finally {
       setSubmitting(false);
@@ -206,7 +265,7 @@ export default function AgendaPage() {
       });
       setFeedback({
         type: "ok",
-        text: `Consulta atualizada para "${APPOINTMENT_STATUS_META[nextStatus].label}".`,
+        text: `Agendamento atualizado para "${APPOINTMENT_STATUS_META[nextStatus].label}".`,
       });
       await loadData();
     } catch (err) {
@@ -234,7 +293,7 @@ export default function AgendaPage() {
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Erro ao confirmar consulta.",
+        text: err instanceof ApiError ? err.message : "Erro ao confirmar agendamento.",
       });
     } finally {
       setSubmitting(false);
@@ -255,13 +314,13 @@ export default function AgendaPage() {
       setCancelReason("");
       setFeedback({
         type: "ok",
-        text: "Consulta cancelada e preservada no histórico com motivo registrado.",
+        text: "Agendamento cancelado e preservado no histórico com motivo registrado.",
       });
       await loadData();
     } catch (err) {
       setFeedback({
         type: "err",
-        text: err instanceof ApiError ? err.message : "Erro ao cancelar consulta.",
+        text: err instanceof ApiError ? err.message : "Erro ao cancelar agendamento.",
       });
     } finally {
       setSubmitting(false);
@@ -288,17 +347,23 @@ export default function AgendaPage() {
     }
   };
 
-  const openNewModal = (targetDate?: string) => {
+  const openNewModal = (targetDate?: string, type: AppointmentType = "CONSULTA") => {
+    setModalType(type);
     setModalSpecialty(selectedSpecialty);
-    const pool = selectedSpecialty
-      ? doctors.filter(
-          (d) => d.specialty.trim().toLowerCase() === selectedSpecialty.toLowerCase()
-        )
-      : doctors;
-    const defaultDoc =
-      selectedDoctorId ||
-      (role === "MEDICO" && user?.doctor_id ? user.doctor_id : pool[0]?.id ?? "");
-    setNewDoctorId(defaultDoc);
+    if (type === "CONSULTA") {
+      const pool = selectedSpecialty
+        ? doctors.filter(
+            (d) => d.specialty.trim().toLowerCase() === selectedSpecialty.toLowerCase()
+          )
+        : doctors;
+      const defaultDoc =
+        selectedDoctorId ||
+        (role === "MEDICO" && user?.doctor_id ? user.doctor_id : pool[0]?.id ?? "");
+      setNewDoctorId(defaultDoc);
+    } else {
+      setNewProcedureId(procedures[0]?.id ?? "");
+      setNewDoctorId("");
+    }
     setNewPatientId(patients[0]?.id ?? "");
     setNewDate(targetDate ?? referenceDate);
     setCreateOpen(true);
@@ -319,20 +384,30 @@ export default function AgendaPage() {
       return (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
           <p className="text-base font-semibold text-slate-800">
-            Nenhuma consulta para{" "}
+            Nenhum agendamento para{" "}
             {view === "day" ? formatDateBR(referenceDate) : "a semana selecionada"}.
           </p>
           <p className="mt-1 text-sm text-slate-500">
-            Selecione outro dia no calendário ou clique em &ldquo;Nova consulta&rdquo; para agendar.
+            Selecione outro dia no calendário ou agende uma consulta ou procedimento/exame.
           </p>
-          <button
-            type="button"
-            onClick={() => openNewModal(referenceDate)}
-            className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
-          >
-            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-            Agendar em {formatDateBR(referenceDate)}
-          </button>
+          <div className="mt-4 flex flex-wrap justify-center gap-2">
+            <button
+              type="button"
+              onClick={() => openNewModal(referenceDate, "CONSULTA")}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-brand-600 px-4 py-2 text-xs font-semibold text-white hover:bg-brand-700"
+            >
+              <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+              Agendar consulta
+            </button>
+            <button
+              type="button"
+              onClick={() => openNewModal(referenceDate, "PROCEDIMENTO")}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-violet-300 bg-violet-50 px-4 py-2 text-xs font-semibold text-violet-900 hover:bg-violet-100"
+            >
+              <FlaskConical className="h-4 w-4" aria-hidden="true" />
+              Agendar exame
+            </button>
+          </div>
         </div>
       );
     }
@@ -344,27 +419,52 @@ export default function AgendaPage() {
             <div className="flex items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-600">
                 {dayLabel} ({dayAppts.length}{" "}
-                {dayAppts.length === 1 ? "consulta" : "consultas"})
+                {dayAppts.length === 1 ? "agendamento" : "agendamentos"})
               </h3>
             </div>
             <div className="space-y-3">
               {dayAppts.map((appt) => {
                 const meta = APPOINTMENT_STATUS_META[appt.status];
                 const isPast = new Date(appt.start_time).getTime() < nowMs;
+                const isProcedure = appt.type === "PROCEDIMENTO";
                 const isAuthorDoctor =
-                  role === "MEDICO" && user?.doctor_id === appt.doctor_id;
-                const canOperate = role !== "MEDICO" || isAuthorDoctor;
+                  role === "MEDICO" &&
+                  Boolean(appt.doctor_id) &&
+                  user?.doctor_id === appt.doctor_id;
+                const canOperate =
+                  role !== "MEDICO" || isAuthorDoctor || (isProcedure && !appt.doctor_id);
 
                 return (
                   <article
                     key={appt.id}
-                    className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-slate-300"
+                    className={`rounded-2xl border bg-white p-4 shadow-sm transition hover:border-slate-300 ${
+                      isProcedure ? "border-l-4 border-l-violet-500 border-slate-200" : "border-slate-200"
+                    }`}
                   >
                     <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-mono text-sm font-bold text-slate-900">
                             {formatTimeBR(appt.start_time)} – {formatTimeBR(appt.end_time)}
+                          </span>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                              isProcedure
+                                ? "border-violet-200 bg-violet-50 text-violet-900"
+                                : "border-brand-200 bg-brand-50 text-brand-800"
+                            }`}
+                          >
+                            {isProcedure ? (
+                              <>
+                                <FlaskConical className="h-3 w-3" aria-hidden="true" />
+                                Exame / Procedimento
+                              </>
+                            ) : (
+                              <>
+                                <Stethoscope className="h-3 w-3" aria-hidden="true" />
+                                Consulta
+                              </>
+                            )}
                           </span>
                           <span
                             className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${meta.badgeClass}`}
@@ -391,10 +491,34 @@ export default function AgendaPage() {
                           </span>
                         </h4>
 
-                        <p className="text-sm text-slate-600">
-                          {appt.doctor_name} • CRM {appt.doctor_crm}/{appt.doctor_crm_uf} •{" "}
-                          {appt.doctor_specialty}
-                        </p>
+                        {isProcedure ? (
+                          <div className="space-y-1">
+                            <p className="text-sm font-semibold text-violet-900">
+                              {appt.procedure_name}
+                              {appt.procedure_category && (
+                                <span className="ml-2 font-normal text-xs text-slate-600">
+                                  ({PROCEDURE_CATEGORY_LABELS[appt.procedure_category]})
+                                </span>
+                              )}
+                            </p>
+                            {appt.doctor_name && (
+                              <p className="text-xs text-slate-600">
+                                Médico responsável/solicitante: {appt.doctor_name} • CRM{" "}
+                                {appt.doctor_crm}/{appt.doctor_crm_uf}
+                              </p>
+                            )}
+                            {appt.procedure_preparation_notes && (
+                              <p className="text-xs text-slate-600">
+                                <strong>Preparo:</strong> {appt.procedure_preparation_notes}
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          <p className="text-sm text-slate-600">
+                            {appt.doctor_name} • CRM {appt.doctor_crm}/{appt.doctor_crm_uf} •{" "}
+                            {appt.doctor_specialty}
+                          </p>
+                        )}
 
                         {appt.confirmation_note && (
                           <p className="text-xs text-emerald-700">
@@ -451,7 +575,7 @@ export default function AgendaPage() {
                                 title={
                                   isPast
                                     ? "Marcar que o paciente faltou"
-                                    : "Permitido apenas após o horário da consulta (RN-43)"
+                                    : "Permitido apenas após o horário agendado (RN-43)"
                                 }
                                 onClick={() => handleStatusChange(appt, "FALTOU")}
                                 className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-45"
@@ -473,8 +597,8 @@ export default function AgendaPage() {
                             </>
                           )}
 
-                        {/* Atalhos clínicos somente para Médico autor (RN-12, RN-60, RN-51) */}
-                        {isAuthorDoctor && appt.status === "REALIZADA" && (
+                        {/* Atalhos clínicos somente para Médico autor de consultas (RN-12, RN-60, RN-51) */}
+                        {!isProcedure && isAuthorDoctor && appt.status === "REALIZADA" && (
                           <Link
                             href={`/pacientes/${appt.patient_id}?appointment=${appt.id}`}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-3 py-1.5 text-xs font-semibold text-brand-800 hover:bg-brand-100"
@@ -484,7 +608,7 @@ export default function AgendaPage() {
                           </Link>
                         )}
 
-                        {isAuthorDoctor && appt.status !== "CANCELADA" && (
+                        {!isProcedure && isAuthorDoctor && appt.status !== "CANCELADA" && (
                           <Link
                             href={`/receitas?appointment=${appt.id}`}
                             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
@@ -509,29 +633,38 @@ export default function AgendaPage() {
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900">Agenda de Consultas</h1>
+          <h1 className="text-2xl font-bold text-slate-900">Agenda de Consultas e Exames</h1>
           <p className="text-sm text-slate-600">
-            Visualize o calendário mensal, consulte os atendimentos do dia e reduza faltas.
+            Visualize o calendário mensal e gerencie consultas médicas e procedimentos/exames na mesma agenda.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => openNewModal(referenceDate)}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
-        >
-          <CalendarPlus className="h-4 w-4" aria-hidden="true" />
-          Nova consulta
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={() => openNewModal(referenceDate, "PROCEDIMENTO")}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-violet-300 bg-violet-50 px-4 py-2.5 text-sm font-semibold text-violet-900 shadow-sm transition hover:bg-violet-100"
+          >
+            <FlaskConical className="h-4 w-4" aria-hidden="true" />
+            Agendar exame
+          </button>
+          <button
+            type="button"
+            onClick={() => openNewModal(referenceDate, "CONSULTA")}
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-700"
+          >
+            <CalendarPlus className="h-4 w-4" aria-hidden="true" />
+            Nova consulta
+          </button>
+        </div>
       </div>
 
-      {/* Filtros da agenda (RN-44) + alternador Calendário / Lista */}
+      {/* Filtros da agenda (RN-44) + alternador Calendário / Lista + Tipo */}
       <section
         aria-label="Filtros da agenda"
         className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
       >
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center gap-2">
-            {/* Alternador de layout: Calendário + Lista | Calendário | Lista */}
             <div
               className="inline-flex rounded-xl bg-slate-100 p-1"
               role="group"
@@ -578,7 +711,6 @@ export default function AgendaPage() {
               </button>
             </div>
 
-            {/* Escopo da lista: Dia / Semana */}
             <div
               className="inline-flex rounded-xl bg-slate-100 p-1"
               role="group"
@@ -605,9 +737,7 @@ export default function AgendaPage() {
                 Semana
               </button>
             </div>
-          </div>
 
-          <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
@@ -640,60 +770,63 @@ export default function AgendaPage() {
                 Hoje
               </button>
             </div>
+          </div>
 
-            <div className="flex items-center gap-2">
-              <label htmlFor="filter-specialty" className="sr-only sm:not-sr-only sm:text-xs sm:font-semibold sm:text-slate-600">
-                Especialidade:
-              </label>
-              <select
-                id="filter-specialty"
-                value={selectedSpecialty}
-                onChange={(e) => {
-                  const nextSpec = e.target.value;
-                  setSelectedSpecialty(nextSpec);
-                  if (nextSpec && selectedDoctorId) {
-                    const currentDoc = doctors.find((d) => d.id === selectedDoctorId);
-                    if (
-                      currentDoc &&
-                      currentDoc.specialty.trim().toLowerCase() !== nextSpec.toLowerCase()
-                    ) {
-                      setSelectedDoctorId("");
-                    }
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Filtrar por tipo de agendamento"
+              value={selectedType}
+              onChange={(e) => setSelectedType(e.target.value as "" | AppointmentType)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900"
+            >
+              <option value="">Todos os tipos</option>
+              <option value="CONSULTA">Somente Consultas</option>
+              <option value="PROCEDIMENTO">Somente Exames / Procedimentos</option>
+            </select>
+
+            <select
+              aria-label="Filtrar por especialidade"
+              value={selectedSpecialty}
+              onChange={(e) => {
+                const nextSpec = e.target.value;
+                setSelectedSpecialty(nextSpec);
+                if (nextSpec && selectedDoctorId) {
+                  const currentDoc = doctors.find((d) => d.id === selectedDoctorId);
+                  if (
+                    currentDoc &&
+                    currentDoc.specialty.trim().toLowerCase() !== nextSpec.toLowerCase()
+                  ) {
+                    setSelectedDoctorId("");
                   }
-                }}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-48"
-              >
-                <option value="">Todas especialidades</option>
-                {availableSpecialties.map(([spec, count]) => (
-                  <option key={spec} value={spec}>
-                    {spec} ({count})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <label htmlFor="filter-doctor" className="sr-only sm:not-sr-only sm:text-xs sm:font-semibold sm:text-slate-600">
-                Médico:
-              </label>
-              <select
-                id="filter-doctor"
-                value={selectedDoctorId}
-                onChange={(e) => setSelectedDoctorId(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-56"
-              >
-                <option value="">
-                  {selectedSpecialty
-                    ? `Todos de ${selectedSpecialty} (${doctorsForSelectedSpecialty.length})`
-                    : "Todos os médicos"}
+                }
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-44"
+            >
+              <option value="">Todas especialidades</option>
+              {availableSpecialties.map(([spec, count]) => (
+                <option key={spec} value={spec}>
+                  {spec} ({count})
                 </option>
-                {doctorsForSelectedSpecialty.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name} — CRM {d.crm}/{d.crm_uf}
-                  </option>
-                ))}
-              </select>
-            </div>
+              ))}
+            </select>
+
+            <select
+              aria-label="Filtrar por médico"
+              value={selectedDoctorId}
+              onChange={(e) => setSelectedDoctorId(e.target.value)}
+              className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 sm:w-52"
+            >
+              <option value="">
+                {selectedSpecialty
+                  ? `Todos de ${selectedSpecialty} (${doctorsForSelectedSpecialty.length})`
+                  : "Todos os médicos"}
+              </option>
+              {doctorsForSelectedSpecialty.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.name} — CRM {d.crm}/{d.crm_uf}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
       </section>
@@ -711,7 +844,7 @@ export default function AgendaPage() {
         </div>
       )}
 
-      {/* Conteúdo principal: Calendário + Lista / Somente Calendário / Somente Lista */}
+      {/* Conteúdo principal */}
       {layoutMode === "split" && (
         <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
           <div className="lg:col-span-5">
@@ -720,7 +853,7 @@ export default function AgendaPage() {
               viewScope={view}
               monthAppointments={monthAppointments}
               onSelectDate={(iso) => setReferenceDate(iso)}
-              onQuickCreateOnDate={(iso) => openNewModal(iso)}
+              onQuickCreateOnDate={(iso) => openNewModal(iso, selectedType === "PROCEDIMENTO" ? "PROCEDIMENTO" : "CONSULTA")}
             />
           </div>
           <div className="space-y-4 lg:col-span-7">
@@ -728,14 +861,14 @@ export default function AgendaPage() {
               <div>
                 <h2 className="text-sm font-bold text-slate-900">
                   {view === "day"
-                    ? `Consultas do dia selecionado`
-                    : `Consultas da semana selecionada`}
+                    ? "Agendamentos do dia selecionado"
+                    : "Agendamentos da semana selecionada"}
                 </h2>
                 <p className="text-xs text-slate-600">{selectedDayFormatted}</p>
               </div>
               <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
                 {appointments.length}{" "}
-                {appointments.length === 1 ? "consulta" : "consultas"}
+                {appointments.length === 1 ? "item" : "itens"}
               </span>
             </div>
             {renderAppointmentsList()}
@@ -751,16 +884,16 @@ export default function AgendaPage() {
             expanded
             monthAppointments={monthAppointments}
             onSelectDate={(iso) => setReferenceDate(iso)}
-            onQuickCreateOnDate={(iso) => openNewModal(iso)}
+            onQuickCreateOnDate={(iso) => openNewModal(iso, selectedType === "PROCEDIMENTO" ? "PROCEDIMENTO" : "CONSULTA")}
           />
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold text-slate-900">
-                Consultas em {selectedDayFormatted}
+                Agendamentos em {selectedDayFormatted}
               </h2>
               <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
                 {appointments.length}{" "}
-                {appointments.length === 1 ? "consulta" : "consultas"}
+                {appointments.length === 1 ? "item" : "itens"}
               </span>
             </div>
             {renderAppointmentsList()}
@@ -773,77 +906,192 @@ export default function AgendaPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-slate-900">
               {view === "day"
-                ? `Lista de consultas — ${selectedDayFormatted}`
-                : `Lista de consultas da semana (${selectedDayFormatted})`}
+                ? `Agenda do dia — ${selectedDayFormatted}`
+                : `Agenda da semana (${selectedDayFormatted})`}
             </h2>
             <span className="rounded-full bg-brand-50 px-3 py-1 text-xs font-bold text-brand-800">
               {appointments.length}{" "}
-              {appointments.length === 1 ? "consulta" : "consultas"}
+              {appointments.length === 1 ? "item" : "itens"}
             </span>
           </div>
           {renderAppointmentsList()}
         </div>
       )}
 
-      {/* Modal Nova Consulta */}
+      {/* Modal Novo Agendamento (Consulta Médica OU Procedimento/Exame) */}
       <Modal
         open={createOpen}
         onClose={() => setCreateOpen(false)}
-        title="Agendar nova consulta"
-        description="A duração padrão do médico será aplicada automaticamente (RN-45)."
+        title={
+          modalType === "PROCEDIMENTO"
+            ? "Agendar procedimento / exame"
+            : "Agendar nova consulta"
+        }
+        description={
+          modalType === "PROCEDIMENTO"
+            ? "O exame entra na mesma agenda com duração padrão do procedimento."
+            : "A duração padrão do médico será aplicada automaticamente (RN-45)."
+        }
       >
         <form onSubmit={handleCreateAppointment} className="space-y-4">
-          <div>
-            <label htmlFor="appt-specialty" className="block text-sm font-medium text-slate-700">
-              Especialidade (filtrar médicos)
-            </label>
-            <select
-              id="appt-specialty"
-              value={modalSpecialty}
-              onChange={(e) => {
-                const nextSpec = e.target.value;
-                setModalSpecialty(nextSpec);
-                const matching = nextSpec
-                  ? doctors.filter(
-                      (d) => d.specialty.trim().toLowerCase() === nextSpec.toLowerCase()
-                    )
-                  : doctors;
-                setNewDoctorId(matching[0]?.id ?? "");
+          {/* Abas Consulta / Procedimento */}
+          <div
+            role="tablist"
+            aria-label="Tipo de agendamento"
+            className="grid grid-cols-2 rounded-xl bg-slate-100 p-1"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modalType === "CONSULTA"}
+              onClick={() => {
+                setModalType("CONSULTA");
+                if (!newDoctorId) setNewDoctorId(doctors[0]?.id ?? "");
               }}
-              className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition sm:text-sm ${
+                modalType === "CONSULTA"
+                  ? "bg-white text-slate-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
             >
-              <option value="">Todas as especialidades</option>
-              {availableSpecialties.map(([spec, count]) => (
-                <option key={spec} value={spec}>
-                  {spec} ({count} {count === 1 ? "médico" : "médicos"})
-                </option>
-              ))}
-            </select>
+              <Stethoscope className="h-4 w-4" aria-hidden="true" />
+              Consulta médica
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={modalType === "PROCEDIMENTO"}
+              onClick={() => {
+                setModalType("PROCEDIMENTO");
+                if (!newProcedureId) setNewProcedureId(procedures[0]?.id ?? "");
+                setNewDoctorId("");
+              }}
+              className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-semibold transition sm:text-sm ${
+                modalType === "PROCEDIMENTO"
+                  ? "bg-white text-violet-900 shadow-sm"
+                  : "text-slate-600 hover:text-slate-900"
+              }`}
+            >
+              <FlaskConical className="h-4 w-4" aria-hidden="true" />
+              Procedimento / Exame
+            </button>
           </div>
 
-          <div>
-            <label htmlFor="appt-doctor" className="block text-sm font-medium text-slate-700">
-              Médico *
-            </label>
-            <select
-              id="appt-doctor"
-              required
-              value={newDoctorId}
-              onChange={(e) => setNewDoctorId(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-            >
-              <option value="">Selecione um médico</option>
-              {doctorsForModalSpecialty.map((d) => (
-                <option key={d.id} value={d.id}>
-                  {d.name} — {d.specialty} ({d.default_slot_minutes ?? 30} min)
-                </option>
-              ))}
-            </select>
-          </div>
+          {modalType === "CONSULTA" ? (
+            <>
+              <div>
+                <label htmlFor="appt-specialty" className="block text-sm font-medium text-slate-700">
+                  Especialidade (filtrar médicos)
+                </label>
+                <select
+                  id="appt-specialty"
+                  value={modalSpecialty}
+                  onChange={(e) => {
+                    const nextSpec = e.target.value;
+                    setModalSpecialty(nextSpec);
+                    const matching = nextSpec
+                      ? doctors.filter(
+                          (d) => d.specialty.trim().toLowerCase() === nextSpec.toLowerCase()
+                        )
+                      : doctors;
+                    setNewDoctorId(matching[0]?.id ?? "");
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Todas as especialidades</option>
+                  {availableSpecialties.map(([spec, count]) => (
+                    <option key={spec} value={spec}>
+                      {spec} ({count} {count === 1 ? "médico" : "médicos"})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="appt-doctor" className="block text-sm font-medium text-slate-700">
+                  Médico *
+                </label>
+                <select
+                  id="appt-doctor"
+                  required
+                  value={newDoctorId}
+                  onChange={(e) => setNewDoctorId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
+                >
+                  <option value="">Selecione um médico</option>
+                  {doctorsForModalSpecialty.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} — {d.specialty} ({d.default_slot_minutes ?? 30} min)
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label htmlFor="appt-procedure" className="block text-sm font-medium text-slate-700">
+                    Procedimento / Exame *
+                  </label>
+                  <Link
+                    href="/procedimentos"
+                    className="text-xs font-semibold text-brand-700 hover:underline"
+                  >
+                    Gerenciar lista
+                  </Link>
+                </div>
+                <select
+                  id="appt-procedure"
+                  required
+                  value={newProcedureId}
+                  onChange={(e) => setNewProcedureId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Selecione o exame ou procedimento</option>
+                  {procedures.map((proc) => (
+                    <option key={proc.id} value={proc.id}>
+                      {proc.name} — {PROCEDURE_CATEGORY_LABELS[proc.category]} (
+                      {proc.default_duration_minutes} min)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedModalProcedure?.preparation_notes && (
+                <div className="flex items-start gap-2 rounded-xl border border-violet-200 bg-violet-50 p-3 text-xs text-violet-950">
+                  <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-700" aria-hidden="true" />
+                  <div>
+                    <strong>Orientação de preparo:</strong>{" "}
+                    {selectedModalProcedure.preparation_notes}
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="appt-exam-doctor" className="block text-sm font-medium text-slate-700">
+                  Médico responsável / solicitante (opcional)
+                </label>
+                <select
+                  id="appt-exam-doctor"
+                  value={newDoctorId}
+                  onChange={(e) => setNewDoctorId(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                >
+                  <option value="">Sem médico específico (coleta / sala de exame)</option>
+                  {doctors.map((d) => (
+                    <option key={d.id} value={d.id}>
+                      {d.name} — {d.specialty}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </>
+          )}
 
           <div>
             <label htmlFor="appt-patient" className="block text-sm font-medium text-slate-700">
-              Paciente
+              Paciente *
             </label>
             <select
               id="appt-patient"
@@ -864,7 +1112,7 @@ export default function AgendaPage() {
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label htmlFor="appt-date" className="block text-sm font-medium text-slate-700">
-                Data
+                Data *
               </label>
               <input
                 id="appt-date"
@@ -877,7 +1125,7 @@ export default function AgendaPage() {
             </div>
             <div>
               <label htmlFor="appt-time" className="block text-sm font-medium text-slate-700">
-                Horário (Brasília)
+                Horário (Brasília) *
               </label>
               <input
                 id="appt-time"
@@ -899,7 +1147,11 @@ export default function AgendaPage() {
               rows={2}
               value={newNotes}
               onChange={(e) => setNewNotes(e.target.value)}
-              placeholder="Ex.: Primeira consulta, retorno"
+              placeholder={
+                modalType === "PROCEDIMENTO"
+                  ? "Ex.: Paciente orientado sobre jejum; pedido médico conferido"
+                  : "Ex.: Primeira consulta, retorno"
+              }
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -915,9 +1167,17 @@ export default function AgendaPage() {
             <button
               type="submit"
               disabled={submitting}
-              className="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700 disabled:opacity-60"
+              className={`rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-60 ${
+                modalType === "PROCEDIMENTO"
+                  ? "bg-violet-600 hover:bg-violet-700"
+                  : "bg-brand-600 hover:bg-brand-700"
+              }`}
             >
-              {submitting ? "Salvando..." : "Confirmar agendamento"}
+              {submitting
+                ? "Salvando..."
+                : modalType === "PROCEDIMENTO"
+                  ? "Agendar procedimento"
+                  : "Confirmar agendamento"}
             </button>
           </div>
         </form>
@@ -927,7 +1187,7 @@ export default function AgendaPage() {
       <Modal
         open={confirmTarget !== null}
         onClose={() => setConfirmTarget(null)}
-        title="Confirmar consulta manualmente"
+        title="Confirmar presença manualmente"
         description={
           confirmTarget
             ? `${confirmTarget.patient_name} — ${formatDateBR(confirmTarget.start_time)} às ${formatTimeBR(confirmTarget.start_time)}`
@@ -944,7 +1204,7 @@ export default function AgendaPage() {
               type="text"
               value={confirmNote}
               onChange={(e) => setConfirmNote(e.target.value)}
-              placeholder="Ex.: Confirmado por telefone / WhatsApp"
+              placeholder="Ex.: Confirmado por telefone / preparo orientado"
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             />
           </div>
@@ -971,8 +1231,8 @@ export default function AgendaPage() {
       <Modal
         open={cancelTarget !== null}
         onClose={() => setCancelTarget(null)}
-        title="Cancelar consulta"
-        description="A consulta será preservada na agenda com o motivo registrado (RN-42)."
+        title="Cancelar agendamento"
+        description="O registro será preservado na agenda com o motivo registrado (RN-42)."
       >
         <form onSubmit={handleCancelAppointment} className="space-y-4">
           <div>
@@ -1009,5 +1269,19 @@ export default function AgendaPage() {
         </form>
       </Modal>
     </div>
+  );
+}
+
+export default function AgendaPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+          Carregando agenda...
+        </div>
+      }
+    >
+      <AgendaContent />
+    </Suspense>
   );
 }

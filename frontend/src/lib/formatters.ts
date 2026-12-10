@@ -1,4 +1,10 @@
-import type { AppointmentStatus, ClinicRole, PrescriptionStatus, ReminderChannel } from "./types";
+import type {
+  AppointmentStatus,
+  ClinicRole,
+  PrescriptionStatus,
+  ProcedureCategory,
+  ReminderChannel,
+} from "./types";
 
 export const BRAZILIAN_UFS = [
   "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO",
@@ -90,6 +96,14 @@ export const REMINDER_CHANNEL_LABELS: Record<ReminderChannel, string> = {
   WHATSAPP: "WhatsApp",
   EMAIL: "E-mail",
   SMS: "SMS",
+};
+
+export const PROCEDURE_CATEGORY_LABELS: Record<ProcedureCategory, string> = {
+  EXAME_LABORATORIAL: "Exame Laboratorial",
+  EXAME_IMAGEM: "Exame de Imagem",
+  EXAME_CARDIOLOGICO: "Exame Cardiológico",
+  PROCEDIMENTO_CLINICO: "Procedimento Clínico",
+  OUTRO: "Outro",
 };
 
 export function formatBRL(value: number): string {

@@ -7,6 +7,15 @@ export type AppointmentStatus =
   | "FALTOU"
   | "CANCELADA";
 
+export type AppointmentType = "CONSULTA" | "PROCEDIMENTO";
+
+export type ProcedureCategory =
+  | "EXAME_LABORATORIAL"
+  | "EXAME_IMAGEM"
+  | "EXAME_CARDIOLOGICO"
+  | "PROCEDIMENTO_CLINICO"
+  | "OUTRO";
+
 export type ReminderChannel = "NONE" | "WHATSAPP" | "EMAIL" | "SMS";
 export type ReminderStatus = "NAO_APLICAVEL" | "PENDENTE" | "ENVIADO" | "FALHOU";
 export type PrescriptionStatus = "RASCUNHO" | "ASSINADA" | "SUBSTITUIDA";
@@ -109,14 +118,31 @@ export interface DuplicateCheckResult {
   existing_patient: Patient | null;
 }
 
+export interface Procedure {
+  id: string;
+  clinic_id: string;
+  name: string;
+  category: ProcedureCategory;
+  default_duration_minutes: number;
+  preparation_notes: string | null;
+  is_active: boolean;
+  deactivated_at: string | null;
+  created_at: string;
+}
+
 export interface Appointment {
   id: string;
   clinic_id: string;
-  doctor_id: string;
-  doctor_name: string;
-  doctor_crm: string;
-  doctor_crm_uf: string;
-  doctor_specialty: string;
+  type: AppointmentType;
+  doctor_id: string | null;
+  doctor_name: string | null;
+  doctor_crm: string | null;
+  doctor_crm_uf: string | null;
+  doctor_specialty: string | null;
+  procedure_id: string | null;
+  procedure_name: string | null;
+  procedure_category: ProcedureCategory | null;
+  procedure_preparation_notes: string | null;
   patient_id: string;
   patient_name: string;
   patient_phone: string;
@@ -186,7 +212,7 @@ export interface PatientTimelineEntry {
   start_time: string;
   end_time: string;
   status: AppointmentStatus;
-  doctor_id: string;
+  doctor_id: string | null;
   doctor_name: string;
   doctor_crm: string;
   doctor_crm_uf: string;

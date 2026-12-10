@@ -165,6 +165,17 @@ class InMemoryPrisma:
             "specialty",
             {"isActive": True, "deactivatedAt": None},
         )
+        self.procedure = InMemoryTable(
+            self,
+            "procedure",
+            {
+                "category": "EXAME_LABORATORIAL",
+                "defaultDurationMinutes": 30,
+                "preparationNotes": None,
+                "isActive": True,
+                "deactivatedAt": None,
+            },
+        )
         self.clinicdoctor = InMemoryTable(
             self,
             "clinicdoctor",
@@ -191,6 +202,9 @@ class InMemoryPrisma:
             self,
             "appointment",
             {
+                "type": "CONSULTA",
+                "doctorId": None,
+                "procedureId": None,
                 "status": "AGENDADA",
                 "cancelReason": None,
                 "cancelledAt": None,
@@ -286,8 +300,18 @@ class InMemoryPrisma:
                 )
         elif model_name == "appointment":
             if include.get("doctor"):
-                ns.doctor = self._find_one_sync(
-                    self.doctor, {"id": ns.doctorId}, include["doctor"]
+                ns.doctor = (
+                    self._find_one_sync(self.doctor, {"id": ns.doctorId}, include["doctor"])
+                    if getattr(ns, "doctorId", None)
+                    else None
+                )
+            if include.get("procedure"):
+                ns.procedure = (
+                    self._find_one_sync(
+                        self.procedure, {"id": ns.procedureId}, include["procedure"]
+                    )
+                    if getattr(ns, "procedureId", None)
+                    else None
                 )
             if include.get("patient"):
                 ns.patient = self._find_one_sync(

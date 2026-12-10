@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 
 from app.core.audit import record_audit
 from app.core.database import get_db
+from app.core.procedures_defaults import seed_default_procedures_for_clinic
 from app.core.specialties_defaults import seed_default_specialties_for_clinic
 from app.core.security import (
     create_access_token,
@@ -81,6 +82,7 @@ async def register_account(
         }
     )
     await seed_default_specialties_for_clinic(db, clinic.id)
+    await seed_default_procedures_for_clinic(db, clinic.id)
     user = await db.user.create(
         data={
             "accountId": account.id,

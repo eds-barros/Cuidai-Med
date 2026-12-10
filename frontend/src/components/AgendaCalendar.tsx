@@ -248,11 +248,18 @@ export function AgendaCalendar({
                     <div
                       key={appt.id}
                       className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${STATUS_CHIP_STYLE[appt.status]}`}
+                      title={
+                        appt.type === "PROCEDIMENTO"
+                          ? `${formatTimeBR(appt.start_time)} — Exame: ${appt.procedure_name ?? "Procedimento"} (${appt.patient_name})`
+                          : `${formatTimeBR(appt.start_time)} — ${appt.patient_name}`
+                      }
                     >
                       <span className="font-mono font-bold">
                         {formatTimeBR(appt.start_time)}
                       </span>{" "}
-                      {appt.patient_name.split(" ")[0]}
+                      {appt.type === "PROCEDIMENTO"
+                        ? `[Exame] ${appt.procedure_name?.split(" ")[0] ?? ""}`
+                        : appt.patient_name.split(" ")[0]}
                     </div>
                   ))}
                   {dayAppts.length > 3 && (
@@ -269,7 +276,11 @@ export function AgendaCalendar({
                       <span
                         key={appt.id}
                         className={`h-1.5 w-1.5 rounded-full ${STATUS_DOT_COLOR[appt.status]}`}
-                        title={`${formatTimeBR(appt.start_time)} — ${appt.patient_name}`}
+                        title={
+                          appt.type === "PROCEDIMENTO"
+                            ? `${formatTimeBR(appt.start_time)} — Exame: ${appt.procedure_name ?? ""} (${appt.patient_name})`
+                            : `${formatTimeBR(appt.start_time)} — ${appt.patient_name}`
+                        }
                       />
                     ))}
                     {dayAppts.length > 4 && (

@@ -1,4 +1,4 @@
-"""Agenda de consultas com validação de sobreposição, status e lembretes (RN-40 a RN-46)."""
+"""Agenda unificada de consultas e procedimentos/exames com validação de sobreposição, status e lembretes (RN-40 a RN-46)."""
 
 from __future__ import annotations
 
@@ -30,7 +30,15 @@ from app.schemas.appointment import (
 from app.services.reminder.base import ReminderRequest
 from app.services.reminder.factory import get_reminder_provider
 
-router = APIRouter(prefix="/appointments", tags=["Agenda de Consultas"])
+router = APIRouter(prefix="/appointments", tags=["Agenda de Consultas e Procedimentos"])
+
+_APPT_INCLUDE = {
+    "doctor": True,
+    "procedure": True,
+    "patient": True,
+    "medicalRecord": True,
+    "prescriptions": True,
+}
 
 
 def _get_clinic_tz(tz_name: str) -> timezone | ZoneInfo:
@@ -41,7 +49,6 @@ def _get_clinic_tz(tz_name: str) -> timezone | ZoneInfo:
 
 
 def _python_weekday_to_js_day(py_weekday: int) -> int:
-    # Python: Monday=0..Sunday=6 -> JS/Schema: Sunday=0, Monday=1..Saturday=6
     return (py_weekday + 1) % 7
 
 
@@ -60,7 +67,7 @@ def _validate_doctor_working_hours(
     if local_start.date() != local_end.date():
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="A consulta deve iniciar e terminar no mesmo dia.",
+            detail="O agendamento deve iniciar e terminar no mesmo dia.",
         )
 
     working_days = link.workingDays if isinstance(link.workingDays, list) else [1, 2, 3, 4, 5]
@@ -83,7 +90,7 @@ def _validate_doctor_working_hours(
         )
 
 
-async def _ensure_no_overlap(
+async def _ensure_no_doctor_overlap(
     db: Any,
     *,
     doctor_id: str,
@@ -91,7 +98,7 @@ async def _ensure_no_overlap(
     end_utc: datetime,
     exclude_appointment_id: str | None = None,
 ) -> None:
-    """RN-40: impede duas consultas sobrepostas para o mesmo médico (exceto canceladas)."""
+    """RN-40: impede dois agendamentos sobrepostos para o mesmo médico (exceto cancelados)."""
     existing_appointments = await db.appointment.find_many(
         where={
             "doctorId": doctor_id,
@@ -106,23 +113,58 @@ async def _ensure_no_overlap(
         if existing_start < end_utc and existing_end > start_utc:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail="Conflito de agenda: o médico já possui consulta sobreposta neste horário.",
+                detail="Conflito de agenda: o médico já possui atendimento sobreposto neste horário.",
+            )
+
+
+async def _ensure_no_patient_overlap(
+    db: Any,
+    *,
+    clinic_id: str,
+    patient_id: str,
+    start_utc: datetime,
+    end_utc: datetime,
+    exclude_appointment_id: str | None = None,
+) -> None:
+    """Evita agendar dois procedimentos/consultas simultâneos para o mesmo paciente na clínica."""
+    existing_appointments = await db.appointment.find_many(
+        where={
+            "clinicId": clinic_id,
+            "patientId": patient_id,
+            "status": {"not": "CANCELADA"},
+        }
+    )
+    for appt in existing_appointments:
+        if exclude_appointment_id and appt.id == exclude_appointment_id:
+            continue
+        existing_start = ensure_utc(appt.startTime)
+        existing_end = ensure_utc(appt.endTime)
+        if existing_start < end_utc and existing_end > start_utc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Conflito de agenda: o paciente já possui outro agendamento neste horário.",
             )
 
 
 def _to_appointment_response(appt: Any) -> AppointmentResponse:
-    doctor = appt.doctor
-    patient = appt.patient
+    doctor = getattr(appt, "doctor", None)
+    procedure = getattr(appt, "procedure", None)
+    patient = getattr(appt, "patient", None)
     medical_record = getattr(appt, "medicalRecord", None)
     prescriptions = getattr(appt, "prescriptions", None) or []
     return AppointmentResponse(
         id=appt.id,
         clinic_id=appt.clinicId,
+        type=str(getattr(appt, "type", "CONSULTA")),
         doctor_id=appt.doctorId,
-        doctor_name=doctor.name if doctor else "",
-        doctor_crm=doctor.crm if doctor else "",
-        doctor_crm_uf=doctor.crmUf if doctor else "",
-        doctor_specialty=doctor.specialty if doctor else "",
+        doctor_name=doctor.name if doctor else None,
+        doctor_crm=doctor.crm if doctor else None,
+        doctor_crm_uf=doctor.crmUf if doctor else None,
+        doctor_specialty=doctor.specialty if doctor else None,
+        procedure_id=getattr(appt, "procedureId", None),
+        procedure_name=procedure.name if procedure else None,
+        procedure_category=str(procedure.category) if procedure else None,
+        procedure_preparation_notes=procedure.preparationNotes if procedure else None,
         patient_id=appt.patientId,
         patient_name=patient.name if patient else "",
         patient_phone=patient.phone if patient else "",
@@ -147,18 +189,22 @@ def _to_appointment_response(appt: Any) -> AppointmentResponse:
 async def _load_appointment(db: Any, appointment_id: str, clinic_id: str) -> Any:
     appt = await db.appointment.find_first(
         where={"id": appointment_id, "clinicId": clinic_id},
-        include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
+        include=_APPT_INCLUDE,
     )
     if not appt:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Consulta não encontrada nesta clínica.",
+            detail="Agendamento não encontrado nesta clínica.",
         )
     return appt
 
 
-def _check_doctor_ownership_if_medico(ctx: ClinicContext, doctor: Any) -> None:
-    if ctx.role == "MEDICO" and (not doctor or doctor.userId != ctx.user.id):
+def _check_doctor_ownership_if_medico(ctx: ClinicContext, doctor: Any, appt_type: str = "CONSULTA") -> None:
+    if ctx.role != "MEDICO":
+        return
+    if appt_type == "PROCEDIMENTO" and doctor is None:
+        return
+    if not doctor or doctor.userId != ctx.user.id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Médico só pode alterar consultas da própria agenda.",
@@ -168,12 +214,16 @@ def _check_doctor_ownership_if_medico(ctx: ClinicContext, doctor: Any) -> None:
 @router.get(
     "",
     response_model=list[AppointmentResponse],
-    summary="Visualizar agenda por dia, semana ou mês, filtrável por médico e clínica (RN-44)",
+    summary="Visualizar agenda unificada (consultas e procedimentos) por dia, semana ou mês (RN-44)",
 )
 async def list_appointments(
     view: Literal["day", "week", "month", "all"] = Query(default="day"),
     reference_date: date | None = Query(default=None, alias="date"),
+    appointment_type: Literal["CONSULTA", "PROCEDIMENTO"] | None = Query(
+        default=None, alias="type"
+    ),
     doctor_id: str | None = Query(default=None),
+    procedure_id: str | None = Query(default=None),
     specialty: str | None = Query(default=None),
     patient_id: str | None = Query(default=None),
     status_filter: str | None = Query(default=None, alias="status"),
@@ -183,8 +233,12 @@ async def list_appointments(
     tz = _get_clinic_tz(ctx.clinic.timezone)
     where: dict[str, Any] = {"clinicId": ctx.clinic_id}
 
+    if appointment_type:
+        where["type"] = appointment_type
     if doctor_id:
         where["doctorId"] = doctor_id
+    if procedure_id:
+        where["procedureId"] = procedure_id
     if patient_id:
         where["patientId"] = patient_id
     if status_filter:
@@ -196,12 +250,10 @@ async def list_appointments(
             start_local = datetime.combine(ref, time.min, tzinfo=tz)
             end_local = start_local + timedelta(days=1)
         elif view == "week":
-            # Semana começando na segunda-feira até domingo (7 dias)
             monday = ref - timedelta(days=ref.weekday())
             start_local = datetime.combine(monday, time.min, tzinfo=tz)
             end_local = start_local + timedelta(days=7)
         else:
-            # Grade mensal completa (incluindo dias adjacentes da primeira e última semana)
             first_of_month = date(ref.year, ref.month, 1)
             next_month = (
                 date(ref.year + 1, 1, 1)
@@ -222,7 +274,7 @@ async def list_appointments(
 
     appointments = await db.appointment.find_many(
         where=where,
-        include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
+        include=_APPT_INCLUDE,
         order={"startTime": "asc"},
     )
     if specialty and specialty.strip():
@@ -230,7 +282,8 @@ async def list_appointments(
         appointments = [
             a
             for a in appointments
-            if a.doctor and a.doctor.specialty.strip().lower() == spec_needle
+            if getattr(a, "doctor", None)
+            and a.doctor.specialty.strip().lower() == spec_needle
         ]
     return [_to_appointment_response(a) for a in appointments]
 
@@ -239,29 +292,13 @@ async def list_appointments(
     "",
     response_model=AppointmentResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Agendar consulta validando sobreposição e horário do médico (RN-40, RN-45, RN-46)",
+    summary="Agendar consulta ou procedimento/exame na agenda unificada (RN-40, RN-45, RN-46)",
 )
 async def create_appointment(
     payload: AppointmentCreateRequest,
     ctx: ClinicContext = Depends(require_roles("GESTOR", "SECRETARIA", "MEDICO")),
     db: Any = Depends(get_db),
 ) -> AppointmentResponse:
-    link = await db.clinicdoctor.find_first(
-        where={
-            "clinicId": ctx.clinic_id,
-            "doctorId": payload.doctor_id,
-            "isActive": True,
-        },
-        include={"doctor": True},
-    )
-    if not link or not link.doctor or not link.doctor.isActive:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Médico ativo não encontrado nesta clínica.",
-        )
-
-    _check_doctor_ownership_if_medico(ctx, link.doctor)
-
     patient = await db.patient.find_first(
         where={
             "id": payload.patient_id,
@@ -275,11 +312,72 @@ async def create_appointment(
             detail="Paciente ativo não encontrado nesta clínica.",
         )
 
+    link = None
+    procedure = None
+    default_minutes = 30
+
+    if payload.type == "CONSULTA":
+        if not payload.doctor_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Informe o médico para agendar uma consulta.",
+            )
+        link = await db.clinicdoctor.find_first(
+            where={
+                "clinicId": ctx.clinic_id,
+                "doctorId": payload.doctor_id,
+                "isActive": True,
+            },
+            include={"doctor": True},
+        )
+        if not link or not link.doctor or not link.doctor.isActive:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Médico ativo não encontrado nesta clínica.",
+            )
+        _check_doctor_ownership_if_medico(ctx, link.doctor, "CONSULTA")
+        default_minutes = link.defaultSlotMinutes
+    else:
+        # PROCEDIMENTO / EXAME
+        if not payload.procedure_id:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Selecione o procedimento ou exame a ser agendado.",
+            )
+        procedure = await db.procedure.find_first(
+            where={
+                "id": payload.procedure_id,
+                "clinicId": ctx.clinic_id,
+                "isActive": True,
+            }
+        )
+        if not procedure:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Procedimento ou exame ativo não encontrado nesta clínica.",
+            )
+        default_minutes = procedure.defaultDurationMinutes
+
+        if payload.doctor_id:
+            link = await db.clinicdoctor.find_first(
+                where={
+                    "clinicId": ctx.clinic_id,
+                    "doctorId": payload.doctor_id,
+                    "isActive": True,
+                },
+                include={"doctor": True},
+            )
+            if not link or not link.doctor or not link.doctor.isActive:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail="Médico responsável ativo não encontrado nesta clínica.",
+                )
+
     start_utc = ensure_utc(payload.start_time)
     if payload.end_time is not None:
         end_utc = ensure_utc(payload.end_time)
     else:
-        end_utc = start_utc + timedelta(minutes=link.defaultSlotMinutes)
+        end_utc = start_utc + timedelta(minutes=default_minutes)
 
     if end_utc <= start_utc:
         raise HTTPException(
@@ -287,18 +385,28 @@ async def create_appointment(
             detail="Horário de término deve ser posterior ao horário de início.",
         )
 
-    _validate_doctor_working_hours(
-        start_utc=start_utc,
-        end_utc=end_utc,
-        link=link,
-        tz_name=ctx.clinic.timezone,
-    )
-    await _ensure_no_overlap(
-        db,
-        doctor_id=payload.doctor_id,
-        start_utc=start_utc,
-        end_utc=end_utc,
-    )
+    if link is not None:
+        _validate_doctor_working_hours(
+            start_utc=start_utc,
+            end_utc=end_utc,
+            link=link,
+            tz_name=ctx.clinic.timezone,
+        )
+        await _ensure_no_doctor_overlap(
+            db,
+            doctor_id=link.doctorId,
+            start_utc=start_utc,
+            end_utc=end_utc,
+        )
+
+    if payload.type == "PROCEDIMENTO":
+        await _ensure_no_patient_overlap(
+            db,
+            clinic_id=ctx.clinic_id,
+            patient_id=payload.patient_id,
+            start_utc=start_utc,
+            end_utc=end_utc,
+        )
 
     # RN-46: prepara agendamento de lembrete conforme configuração da clínica
     reminder_channel = str(ctx.clinic.reminderChannel)
@@ -311,7 +419,9 @@ async def create_appointment(
     appt = await db.appointment.create(
         data={
             "clinicId": ctx.clinic_id,
-            "doctorId": payload.doctor_id,
+            "type": payload.type,
+            "doctorId": payload.doctor_id if link is not None else None,
+            "procedureId": procedure.id if procedure is not None else None,
             "patientId": payload.patient_id,
             "startTime": start_utc,
             "endTime": end_utc,
@@ -322,7 +432,7 @@ async def create_appointment(
             "notes": payload.notes.strip() if payload.notes else None,
             "createdById": ctx.user.id,
         },
-        include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
+        include=_APPT_INCLUDE,
     )
     await record_audit(
         db,
@@ -331,6 +441,10 @@ async def create_appointment(
         action="CREATE",
         entity_type="APPOINTMENT",
         entity_id=appt.id,
+        metadata={
+            "type": payload.type,
+            "procedure_id": procedure.id if procedure else None,
+        },
     )
     return _to_appointment_response(appt)
 
@@ -338,7 +452,7 @@ async def create_appointment(
 @router.patch(
     "/{appointment_id}/reschedule",
     response_model=AppointmentResponse,
-    summary="Reagendar consulta validando sobreposição (RN-40, RN-45)",
+    summary="Reagendar consulta ou procedimento validando sobreposição (RN-40, RN-45)",
 )
 async def reschedule_appointment(
     appointment_id: str,
@@ -347,28 +461,35 @@ async def reschedule_appointment(
     db: Any = Depends(get_db),
 ) -> AppointmentResponse:
     appt = await _load_appointment(db, appointment_id, ctx.clinic_id)
-    _check_doctor_ownership_if_medico(ctx, appt.doctor)
+    appt_type = str(getattr(appt, "type", "CONSULTA"))
+    _check_doctor_ownership_if_medico(ctx, appt.doctor, appt_type)
 
     if str(appt.status) in ("CANCELADA", "REALIZADA"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Consultas realizadas ou canceladas não podem ser reagendadas.",
+            detail="Agendamentos realizados ou cancelados não podem ser reagendados.",
         )
 
-    link = await db.clinicdoctor.find_first(
-        where={"clinicId": ctx.clinic_id, "doctorId": appt.doctorId}
-    )
-    if not link:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Vínculo do médico não encontrado nesta clínica.",
+    link = None
+    default_minutes = 30
+    if appt.doctorId:
+        link = await db.clinicdoctor.find_first(
+            where={"clinicId": ctx.clinic_id, "doctorId": appt.doctorId}
         )
+        if not link:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Vínculo do médico não encontrado nesta clínica.",
+            )
+        default_minutes = link.defaultSlotMinutes
+    elif getattr(appt, "procedure", None):
+        default_minutes = appt.procedure.defaultDurationMinutes
 
     start_utc = ensure_utc(payload.start_time)
     end_utc = (
         ensure_utc(payload.end_time)
         if payload.end_time is not None
-        else start_utc + timedelta(minutes=link.defaultSlotMinutes)
+        else start_utc + timedelta(minutes=default_minutes)
     )
     if end_utc <= start_utc:
         raise HTTPException(
@@ -376,19 +497,30 @@ async def reschedule_appointment(
             detail="Horário de término deve ser posterior ao horário de início.",
         )
 
-    _validate_doctor_working_hours(
-        start_utc=start_utc,
-        end_utc=end_utc,
-        link=link,
-        tz_name=ctx.clinic.timezone,
-    )
-    await _ensure_no_overlap(
-        db,
-        doctor_id=appt.doctorId,
-        start_utc=start_utc,
-        end_utc=end_utc,
-        exclude_appointment_id=appt.id,
-    )
+    if link is not None:
+        _validate_doctor_working_hours(
+            start_utc=start_utc,
+            end_utc=end_utc,
+            link=link,
+            tz_name=ctx.clinic.timezone,
+        )
+        await _ensure_no_doctor_overlap(
+            db,
+            doctor_id=appt.doctorId,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            exclude_appointment_id=appt.id,
+        )
+
+    if appt_type == "PROCEDIMENTO":
+        await _ensure_no_patient_overlap(
+            db,
+            clinic_id=ctx.clinic_id,
+            patient_id=appt.patientId,
+            start_utc=start_utc,
+            end_utc=end_utc,
+            exclude_appointment_id=appt.id,
+        )
 
     reminder_scheduled_for = None
     if str(appt.reminderChannel) != "NONE":
@@ -403,7 +535,7 @@ async def reschedule_appointment(
             "reminderScheduledFor": reminder_scheduled_for,
             "reminderStatus": "PENDENTE" if str(appt.reminderChannel) != "NONE" else "NAO_APLICAVEL",
         },
-        include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
+        include=_APPT_INCLUDE,
     )
     await record_audit(
         db,
@@ -426,20 +558,20 @@ async def _apply_status_transition(
     ctx: ClinicContext,
     db: Any,
 ) -> AppointmentResponse:
-    _check_doctor_ownership_if_medico(ctx, appt.doctor)
+    appt_type = str(getattr(appt, "type", "CONSULTA"))
+    _check_doctor_ownership_if_medico(ctx, appt.doctor, appt_type)
 
     current_status = str(appt.status)
     if current_status == "CANCELADA" and target_status != "CANCELADA":
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Consulta cancelada não pode ter o status revertido (RN-42).",
+            detail="Agendamento cancelado não pode ter o status revertido (RN-42).",
         )
 
     data: dict[str, Any] = {"status": target_status}
     now = utc_now()
 
     if target_status == "CANCELADA":
-        # RN-42: motivo obrigatório e registro preservado
         if not cancel_reason or len(cancel_reason.strip()) < 3:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -450,15 +582,13 @@ async def _apply_status_transition(
         data["cancelledById"] = ctx.user.id
 
     elif target_status == "FALTOU":
-        # RN-43: marcar faltou somente para consultas cuja data e hora já passaram
         if ensure_utc(appt.startTime) >= now:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="Só é permitido marcar 'faltou' para consultas cuja data e hora já passaram (RN-43).",
+                detail="Só é permitido marcar 'faltou' para agendamentos cuja data e hora já passaram (RN-43).",
             )
 
     elif target_status == "CONFIRMADA":
-        # RN-46: confirmação manual registrada com autor e timestamp
         data["confirmedAt"] = now
         data["confirmedById"] = ctx.user.id
         if confirmation_note is not None:
@@ -467,7 +597,7 @@ async def _apply_status_transition(
     updated = await db.appointment.update(
         where={"id": appt.id},
         data=data,
-        include={"doctor": True, "patient": True, "medicalRecord": True, "prescriptions": True},
+        include=_APPT_INCLUDE,
     )
     await record_audit(
         db,
@@ -484,7 +614,7 @@ async def _apply_status_transition(
 @router.patch(
     "/{appointment_id}/status",
     response_model=AppointmentResponse,
-    summary="Alterar status da consulta (RN-41, RN-42, RN-43)",
+    summary="Alterar status do agendamento (RN-41, RN-42, RN-43)",
 )
 async def update_appointment_status(
     appointment_id: str,
@@ -528,7 +658,7 @@ async def confirm_appointment(
 @router.post(
     "/{appointment_id}/cancel",
     response_model=AppointmentResponse,
-    summary="Cancelar consulta preservando registro e motivo (RN-42)",
+    summary="Cancelar agendamento preservando registro e motivo (RN-42)",
 )
 async def cancel_appointment(
     appointment_id: str,
@@ -562,7 +692,7 @@ async def send_appointment_reminder(
     if str(appt.status) not in ("AGENDADA", "CONFIRMADA"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Lembretes só podem ser enviados para consultas agendadas ou confirmadas.",
+            detail="Lembretes só podem ser enviados para agendamentos ativos (agendados ou confirmados).",
         )
 
     channel = payload.channel or str(ctx.clinic.reminderChannel)
@@ -577,6 +707,11 @@ async def send_appointment_reminder(
             detail="Paciente não possui e-mail cadastrado para envio de lembrete.",
         )
 
+    if str(getattr(appt, "type", "CONSULTA")) == "PROCEDIMENTO" and getattr(appt, "procedure", None):
+        subject_label = f"procedimento/exame {appt.procedure.name}"
+    else:
+        subject_label = f"Dr(a). {appt.doctor.name}" if appt.doctor else "sua consulta"
+
     provider = get_reminder_provider()
     result = await provider.send_reminder(
         ReminderRequest(
@@ -585,7 +720,7 @@ async def send_appointment_reminder(
             patient_name=appt.patient.name,
             patient_phone=appt.patient.phone,
             patient_email=appt.patient.email,
-            doctor_name=appt.doctor.name,
+            doctor_name=subject_label,
             start_time=ensure_utc(appt.startTime),
             channel=channel,
         )

@@ -55,11 +55,11 @@ class PatientTimelineAppointment(BaseModel):
     start_time: datetime
     end_time: datetime
     status: str
-    doctor_id: str
-    doctor_name: str
-    doctor_crm: str
-    doctor_crm_uf: str
-    doctor_specialty: str
+    doctor_id: str | None = None
+    doctor_name: str = ""
+    doctor_crm: str = ""
+    doctor_crm_uf: str = ""
+    doctor_specialty: str = ""
     medical_record: MedicalRecordResponse | None = None
 
 

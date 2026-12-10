@@ -9,9 +9,13 @@ AppointmentStatusLiteral = Literal[
     "AGENDADA", "CONFIRMADA", "REALIZADA", "FALTOU", "CANCELADA"
 ]
 
+AppointmentTypeLiteral = Literal["CONSULTA", "PROCEDIMENTO"]
+
 
 class AppointmentCreateRequest(BaseModel):
-    doctor_id: str
+    type: AppointmentTypeLiteral = "CONSULTA"
+    doctor_id: str | None = None
+    procedure_id: str | None = None
     patient_id: str
     start_time: datetime
     end_time: datetime | None = None
@@ -45,11 +49,16 @@ class AppointmentReminderTriggerRequest(BaseModel):
 class AppointmentResponse(BaseModel):
     id: str
     clinic_id: str
-    doctor_id: str
-    doctor_name: str
-    doctor_crm: str
-    doctor_crm_uf: str
-    doctor_specialty: str
+    type: str = "CONSULTA"
+    doctor_id: str | None = None
+    doctor_name: str | None = None
+    doctor_crm: str | None = None
+    doctor_crm_uf: str | None = None
+    doctor_specialty: str | None = None
+    procedure_id: str | None = None
+    procedure_name: str | None = None
+    procedure_category: str | None = None
+    procedure_preparation_notes: str | None = None
     patient_id: str
     patient_name: str
     patient_phone: str

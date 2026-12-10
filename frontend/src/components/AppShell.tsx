@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarDays,
   FileSignature,
+  FlaskConical,
   LogOut,
   Menu,
   Stethoscope,
@@ -28,6 +29,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/pacientes", label: "Pacientes", icon: Users, visible: true },
     { href: "/medicos", label: "Médicos", icon: Stethoscope, visible: true },
     { href: "/especialidades", label: "Especialidades", icon: Tags, visible: true },
+    { href: "/procedimentos", label: "Procedimentos", icon: FlaskConical, visible: true },
     { href: "/receitas", label: "Receitas", icon: FileSignature, visible: true },
     {
       href: "/clinica",

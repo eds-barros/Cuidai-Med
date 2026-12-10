@@ -18,9 +18,14 @@ class MockReminderProvider(ReminderProvider):
         brt = timezone(timedelta(hours=-3))
         local_dt = request.start_time.astimezone(brt)
         formatted_dt = local_dt.strftime("%d/%m/%Y às %H:%M")
+        target_text = (
+            f"seu {request.doctor_name}"
+            if request.doctor_name.startswith("procedimento/exame")
+            else f"sua consulta com {request.doctor_name}"
+        )
         preview = (
             f"[{request.clinic_name}] Olá, {request.patient_name}! "
-            f"Lembrete da sua consulta com Dr(a). {request.doctor_name} em {formatted_dt}. "
+            f"Lembrete de {target_text} em {formatted_dt}. "
             f"Por favor, confirme sua presença."
         )
         external_id = f"mock-rem-{uuid.uuid4().hex[:12]}"

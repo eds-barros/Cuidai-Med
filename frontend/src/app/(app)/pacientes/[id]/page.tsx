@@ -230,9 +230,18 @@ function PatientDetailContent() {
                       <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                         <div>
                           <p className="font-semibold text-slate-900">
-                            {formatDateTimeBR(a.start_time)} — {a.doctor_name}
+                            {formatDateTimeBR(a.start_time)} —{" "}
+                            {a.type === "PROCEDIMENTO"
+                              ? `Exame/Procedimento: ${a.procedure_name ?? "Procedimento"}`
+                              : a.doctor_name ?? "Consulta"}
                           </p>
-                          <p className="text-xs text-slate-500">{a.doctor_specialty}</p>
+                          <p className="text-xs text-slate-500">
+                            {a.type === "PROCEDIMENTO"
+                              ? a.doctor_name
+                                ? `Responsável: ${a.doctor_name}`
+                                : "Atendimento de exame / coleta"
+                              : a.doctor_specialty ?? ""}
+                          </p>
                         </div>
                         <span
                           className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${APPOINTMENT_STATUS_META[a.status].badgeClass}`}

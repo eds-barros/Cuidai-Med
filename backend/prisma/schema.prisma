@@ -23,6 +23,19 @@ enum AppointmentStatus {
   CANCELADA
 }
 
+enum AppointmentType {
+  CONSULTA
+  PROCEDIMENTO
+}
+
+enum ProcedureCategory {
+  EXAME_LABORATORIAL
+  EXAME_IMAGEM
+  EXAME_CARDIOLOGICO
+  PROCEDIMENTO_CLINICO
+  OUTRO
+}
+
 enum ReminderChannel {
   NONE
   WHATSAPP
@@ -61,6 +74,7 @@ enum AuditEntityType {
   MEDICAL_RECORD
   PRESCRIPTION
   SPECIALTY
+  PROCEDURE
 }
 
 model Account {
@@ -95,6 +109,7 @@ model Clinic {
   memberships    ClinicMembership[]
   clinicDoctors  ClinicDoctor[]
   specialties    Specialty[]
+  procedures     Procedure[]
   patients       Patient[]
   appointments   Appointment[]
   medicalRecords MedicalRecord[]
@@ -252,10 +267,33 @@ model Patient {
   @@map("patients")
 }
 
+model Procedure {
+  id                     String            @id @default(uuid())
+  clinicId               String            @map("clinic_id")
+  name                   String
+  nameNormalized         String            @map("name_normalized")
+  category               ProcedureCategory @default(EXAME_LABORATORIAL)
+  defaultDurationMinutes Int               @default(30) @map("default_duration_minutes")
+  preparationNotes       String?           @map("preparation_notes") @db.Text
+  isActive               Boolean           @default(true) @map("is_active")
+  deactivatedAt          DateTime?         @map("deactivated_at")
+  createdAt              DateTime          @default(now()) @map("created_at")
+  updatedAt              DateTime          @updatedAt @map("updated_at")
+
+  clinic       Clinic        @relation(fields: [clinicId], references: [id])
+  appointments Appointment[]
+
+  @@unique([clinicId, nameNormalized])
+  @@index([clinicId])
+  @@map("procedures")
+}
+
 model Appointment {
   id                   String            @id @default(uuid())
   clinicId             String            @map("clinic_id")
-  doctorId             String            @map("doctor_id")
+  type                 AppointmentType   @default(CONSULTA)
+  doctorId             String?           @map("doctor_id")
+  procedureId          String?           @map("procedure_id")
   patientId            String            @map("patient_id")
   startTime            DateTime          @map("start_time")
   endTime              DateTime          @map("end_time")
@@ -276,7 +314,8 @@ model Appointment {
   updatedAt            DateTime          @updatedAt @map("updated_at")
 
   clinic        Clinic         @relation(fields: [clinicId], references: [id])
-  doctor        Doctor         @relation(fields: [doctorId], references: [id])
+  doctor        Doctor?        @relation(fields: [doctorId], references: [id])
+  procedure     Procedure?     @relation(fields: [procedureId], references: [id])
   patient       Patient        @relation(fields: [patientId], references: [id])
   createdBy     User           @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
   confirmedBy   User?          @relation("AppointmentConfirmedBy", fields: [confirmedById], references: [id])
@@ -286,6 +325,7 @@ model Appointment {
 
   @@index([clinicId, startTime])
   @@index([doctorId, startTime, endTime])
+  @@index([procedureId, startTime])
   @@index([patientId, startTime])
   @@map("appointments")
 }

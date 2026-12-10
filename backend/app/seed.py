@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from app.core.crypto import blind_index_cpf, encrypt_json, encrypt_text, mask_cpf
+from app.core.procedures_defaults import seed_default_procedures_for_clinic
 from app.core.security import hash_password
 from app.core.specialties_defaults import seed_default_specialties_for_clinic
 from app.routers.prescriptions import _compute_canonical_hash, _generate_verification_code
@@ -49,6 +50,8 @@ async def seed_with_db(db: Any) -> None:
 
     await seed_default_specialties_for_clinic(db, clinic_sp.id)
     await seed_default_specialties_for_clinic(db, clinic_campinas.id)
+    await seed_default_procedures_for_clinic(db, clinic_sp.id)
+    await seed_default_procedures_for_clinic(db, clinic_campinas.id)
 
     # Usuários dos 3 perfis mínimos (RN-11)
     gestor = await db.user.create(
@@ -264,6 +267,7 @@ async def seed_with_db(db: Any) -> None:
     await db.appointment.create(
         data={
             "clinicId": clinic_sp.id,
+            "type": "CONSULTA",
             "doctorId": dr_ricardo.id,
             "patientId": patient_maria.id,
             "startTime": today_slot.astimezone(timezone.utc),
@@ -276,6 +280,35 @@ async def seed_with_db(db: Any) -> None:
             "createdById": secretaria_user.id,
         }
     )
+
+    # Procedimento/exame de exemplo agendado hoje na mesma agenda
+    hemograma = await db.procedure.find_first(
+        where={"clinicId": clinic_sp.id, "name": "Exame de Sangue (Hemograma Completo)"}
+    )
+    if hemograma:
+        exam_slot = now_brt.replace(hour=9, minute=30, second=0, microsecond=0)
+        while exam_slot.weekday() >= 5:
+            exam_slot += timedelta(days=1)
+        await db.appointment.create(
+            data={
+                "clinicId": clinic_sp.id,
+                "type": "PROCEDIMENTO",
+                "doctorId": None,
+                "procedureId": hemograma.id,
+                "patientId": patient_joao.id,
+                "startTime": exam_slot.astimezone(timezone.utc),
+                "endTime": (exam_slot + timedelta(minutes=hemograma.defaultDurationMinutes)).astimezone(timezone.utc),
+                "status": "CONFIRMADA",
+                "confirmedAt": now_brt.astimezone(timezone.utc),
+                "confirmedById": secretaria_user.id,
+                "confirmationNote": "Paciente orientado sobre jejum de 8h",
+                "reminderChannel": "WHATSAPP",
+                "reminderScheduledFor": (exam_slot - timedelta(hours=24)).astimezone(timezone.utc),
+                "reminderStatus": "PENDENTE",
+                "notes": "Coleta laboratorial solicitada na consulta anterior",
+                "createdById": secretaria_user.id,
+            }
+        )
 
     next_day = (now_brt + timedelta(days=1)).replace(hour=14, minute=0, second=0, microsecond=0)
     while next_day.weekday() >= 5:
