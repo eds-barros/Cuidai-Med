@@ -2,17 +2,25 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { AlertTriangle, Search, UserMinus, UserPlus } from "lucide-react";
+import { AlertTriangle, MapPin, Search, UserMinus, UserPlus } from "lucide-react";
 import { Modal } from "@/components/Modal";
+import { PatientAddressesEditor } from "@/components/PatientAddressesEditor";
 import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
+  ADDRESS_TYPE_LABELS,
+  formatAddressSummary,
+  formatAgeBR,
   formatCPFInput,
   formatDateBR,
   formatPhoneInput,
   isValidCPF,
 } from "@/lib/formatters";
-import type { DuplicateCheckResult, Patient } from "@/lib/types";
+import type {
+  DuplicateCheckResult,
+  Patient,
+  PatientAddressInput,
+} from "@/lib/types";
 
 export default function PacientesPage() {
   const { activeClinicId, role } = useAuth();
@@ -30,6 +38,7 @@ export default function PacientesPage() {
   const [birthDate, setBirthDate] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
+  const [addresses, setAddresses] = useState<PatientAddressInput[]>([]);
   const [duplicatePatient, setDuplicatePatient] = useState<Patient | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
@@ -67,6 +76,7 @@ export default function PacientesPage() {
     setBirthDate("");
     setPhone("");
     setEmail("");
+    setAddresses([]);
     setDuplicatePatient(null);
     setModalOpen(true);
   };
@@ -78,6 +88,20 @@ export default function PacientesPage() {
     setBirthDate(patient.birth_date ?? "");
     setPhone(patient.phone);
     setEmail(patient.email ?? "");
+    setAddresses(
+      (patient.addresses ?? []).map((a) => ({
+        address_type: a.address_type,
+        label: a.label,
+        zip_code: a.zip_code ?? "",
+        street: a.street,
+        number: a.number ?? "",
+        complement: a.complement ?? "",
+        neighborhood: a.neighborhood ?? "",
+        city: a.city,
+        state: a.state,
+        is_primary: a.is_primary,
+      }))
+    );
     setDuplicatePatient(null);
     setModalOpen(true);
   };
@@ -104,6 +128,19 @@ export default function PacientesPage() {
     setSubmitting(true);
     setFeedback(null);
     try {
+      const cleanedAddresses = addresses.map((a) => ({
+        address_type: a.address_type,
+        label: a.label?.trim() || ADDRESS_TYPE_LABELS[a.address_type],
+        zip_code: a.zip_code?.trim() || null,
+        street: a.street.trim(),
+        number: a.number?.trim() || null,
+        complement: a.complement?.trim() || null,
+        neighborhood: a.neighborhood?.trim() || null,
+        city: a.city.trim(),
+        state: a.state,
+        is_primary: a.is_primary,
+      }));
+
       if (editing) {
         await apiFetch<Patient>(`/patients/${editing.id}`, {
           method: "PATCH",
@@ -113,6 +150,7 @@ export default function PacientesPage() {
             birth_date: birthDate || null,
             phone,
             email: email || null,
+            addresses: cleanedAddresses,
           },
         });
         setFeedback({ type: "ok", text: "Cadastro do paciente atualizado." });
@@ -125,6 +163,7 @@ export default function PacientesPage() {
             birth_date: birthDate || null,
             phone,
             email: email || null,
+            addresses: cleanedAddresses,
           },
         });
         setFeedback({ type: "ok", text: "Paciente cadastrado com sucesso." });
@@ -243,29 +282,62 @@ export default function PacientesPage() {
                 <tr>
                   <th className="px-4 py-3">Paciente</th>
                   <th className="px-4 py-3">CPF</th>
-                  <th className="px-4 py-3">Contato</th>
-                  <th className="px-4 py-3">Nascimento</th>
+                  <th className="px-4 py-3">Contato / Endereço</th>
+                  <th className="px-4 py-3">Nascimento / Idade</th>
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {patients.map((p) => (
+                {patients.map((p) => {
+                  const ageText = formatAgeBR(p.age_years, p.birth_date);
+                  const addrList = p.addresses ?? [];
+                  const primaryAddr = addrList.find((a) => a.is_primary) ?? addrList[0];
+
+                  return (
                   <tr key={p.id} className="hover:bg-slate-50/70">
                     <td className="px-4 py-3 font-semibold text-slate-900">
-                      <Link
-                        href={`/pacientes/${p.id}`}
-                        className="text-brand-700 hover:underline"
-                      >
-                        {p.name}
-                      </Link>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Link
+                          href={`/pacientes/${p.id}`}
+                          className="text-brand-700 hover:underline"
+                        >
+                          {p.name}
+                        </Link>
+                        {ageText && (
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                            {ageText}
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-3 font-mono text-xs text-slate-700">{p.cpf}</td>
                     <td className="px-4 py-3 text-slate-700">
                       <div>{p.phone}</div>
                       {p.email && <div className="text-xs text-slate-500">{p.email}</div>}
+                      {primaryAddr && (
+                        <div
+                          className="mt-0.5 flex items-center gap-1 text-xs text-slate-500"
+                          title={formatAddressSummary(primaryAddr)}
+                        >
+                          <MapPin className="h-3 w-3 shrink-0 text-brand-600" aria-hidden="true" />
+                          <span className="max-w-[240px] truncate">
+                            {primaryAddr.label}: {primaryAddr.city}/{primaryAddr.state}
+                          </span>
+                          {addrList.length > 1 && (
+                            <span className="shrink-0 rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-semibold text-brand-700">
+                              +{addrList.length - 1}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
-                    <td className="px-4 py-3 text-slate-700">{formatDateBR(p.birth_date)}</td>
+                    <td className="px-4 py-3 text-slate-700">
+                      <div>{formatDateBR(p.birth_date)}</div>
+                      {ageText && (
+                        <div className="text-xs font-semibold text-slate-600">{ageText}</div>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
@@ -305,7 +377,8 @@ export default function PacientesPage() {
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -318,6 +391,7 @@ export default function PacientesPage() {
         onClose={() => setModalOpen(false)}
         title={editing ? "Editar paciente" : "Cadastrar novo paciente"}
         description="A duplicidade é verificada automaticamente pelo CPF dentro da clínica (RN-31)."
+        maxWidthClass="max-w-2xl"
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           {duplicatePatient && (
@@ -397,7 +471,12 @@ export default function PacientesPage() {
             </div>
             <div>
               <label htmlFor="pat-birth" className="block text-sm font-medium text-slate-700">
-                Data de nascimento
+                Data de nascimento{" "}
+                {birthDate && formatAgeBR(null, birthDate) && (
+                  <span className="ml-1 font-semibold text-brand-700">
+                    ({formatAgeBR(null, birthDate)})
+                  </span>
+                )}
               </label>
               <input
                 id="pat-birth"
@@ -437,6 +516,8 @@ export default function PacientesPage() {
               />
             </div>
           </div>
+
+          <PatientAddressesEditor addresses={addresses} onChange={setAddresses} />
 
           <div className="flex justify-end gap-2 pt-2">
             <button

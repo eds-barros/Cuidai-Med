@@ -129,6 +129,33 @@ class InMemoryTable:
     async def count(self, *, where: dict[str, Any] | None = None) -> int:
         return sum(1 for r in self.rows if _match_where(r, where))
 
+    async def update_many(
+        self,
+        *,
+        where: dict[str, Any] | None = None,
+        data: dict[str, Any],
+    ) -> int:
+        updated = 0
+        for row in self.rows:
+            if _match_where(row, where):
+                for k, v in data.items():
+                    row[k] = _unwrap_json(v)
+                row["updatedAt"] = datetime.now(timezone.utc)
+                updated += 1
+        return updated
+
+    async def delete(self, *, where: dict[str, Any]) -> _ModelNamespace:
+        for idx, row in enumerate(self.rows):
+            if _match_where(row, where):
+                removed = self.rows.pop(idx)
+                return self._hydrate(removed, None)
+        raise KeyError(f"Registro não encontrado em {self.name}: {where}")
+
+    async def delete_many(self, *, where: dict[str, Any] | None = None) -> int:
+        before = len(self.rows)
+        self.rows = [r for r in self.rows if not _match_where(r, where)]
+        return before - len(self.rows)
+
 
 class InMemoryPrisma:
     def __init__(self) -> None:
@@ -196,6 +223,19 @@ class InMemoryPrisma:
                 "email": None,
                 "isActive": True,
                 "deactivatedAt": None,
+            },
+        )
+        self.patientaddress = InMemoryTable(
+            self,
+            "patientaddress",
+            {
+                "label": "Residencial",
+                "addressType": "RESIDENCIAL",
+                "zipCode": None,
+                "number": None,
+                "complement": None,
+                "neighborhood": None,
+                "isPrimary": False,
             },
         )
         self.appointment = InMemoryTable(
@@ -344,6 +384,11 @@ class InMemoryPrisma:
             if include.get("clinic"):
                 ns.clinic = self._find_one_sync(
                     self.clinic, {"id": ns.clinicId}, include["clinic"]
+                )
+        elif model_name == "patient":
+            if include.get("addresses"):
+                ns.addresses = self._find_many_sync(
+                    self.patientaddress, {"patientId": ns.id}, include["addresses"]
                 )
         elif model_name == "appointment":
             if include.get("doctor"):

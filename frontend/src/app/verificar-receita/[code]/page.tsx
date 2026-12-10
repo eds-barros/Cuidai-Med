@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AlertTriangle, CheckCircle2, ShieldAlert } from "lucide-react";
 import { ApiError, apiFetch } from "@/lib/api";
-import { formatDateTimeBR, PRESCRIPTION_STATUS_META } from "@/lib/formatters";
+import { formatAgeBR, formatDateTimeBR, PRESCRIPTION_STATUS_META } from "@/lib/formatters";
 import type { PublicPrescriptionVerification } from "@/lib/types";
 
 export default function VerifyPrescriptionPage() {
@@ -141,7 +141,12 @@ export default function VerifyPrescriptionPage() {
                   Paciente
                 </h2>
                 <p className="mt-1 font-semibold text-slate-900">{data.patient_name}</p>
-                <p className="text-sm text-slate-600">CPF: {data.patient_cpf_masked}</p>
+                <p className="text-sm text-slate-600">
+                  CPF: {data.patient_cpf_masked}
+                  {formatAgeBR(data.patient_age_years)
+                    ? ` • Idade: ${formatAgeBR(data.patient_age_years)}`
+                    : ""}
+                </p>
               </div>
             </div>
 

@@ -99,6 +99,35 @@ export interface Doctor {
   created_at: string;
 }
 
+export type AddressType = "RESIDENCIAL" | "TRABALHO" | "CORRESPONDENCIA" | "OUTRO";
+
+export interface PatientAddress {
+  id: string;
+  address_type: AddressType;
+  label: string;
+  zip_code: string | null;
+  street: string;
+  number: string | null;
+  complement: string | null;
+  neighborhood: string | null;
+  city: string;
+  state: string;
+  is_primary: boolean;
+}
+
+export interface PatientAddressInput {
+  address_type: AddressType;
+  label?: string;
+  zip_code?: string;
+  street: string;
+  number?: string;
+  complement?: string;
+  neighborhood?: string;
+  city: string;
+  state: string;
+  is_primary: boolean;
+}
+
 export interface Patient {
   id: string;
   clinic_id: string;
@@ -106,8 +135,10 @@ export interface Patient {
   cpf: string;
   cpf_masked: string;
   birth_date: string | null;
+  age_years?: number | null;
   phone: string;
   email: string | null;
+  addresses?: PatientAddress[];
   is_active: boolean;
   deactivated_at: string | null;
   created_at: string;
@@ -146,6 +177,8 @@ export interface Appointment {
   patient_id: string;
   patient_name: string;
   patient_phone: string;
+  patient_birth_date?: string | null;
+  patient_age_years?: number | null;
   start_time: string;
   end_time: string;
   status: AppointmentStatus;
@@ -257,6 +290,7 @@ export interface ClinicalDocument {
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  patient_age_years?: number | null;
   verification_code?: string | null;
   verification_url?: string | null;
   status: "EMITIDO" | "CANCELADO";
@@ -284,6 +318,7 @@ export interface ExamRequest {
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  patient_age_years?: number | null;
   status: "SOLICITADO" | "REALIZADO" | "CANCELADO";
   cancel_reason: string | null;
   issued_at: string;
@@ -306,6 +341,7 @@ export interface ClinicalReferral {
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  patient_age_years?: number | null;
   status: "ATIVO" | "CONCLUIDO" | "CANCELADO";
   cancel_reason: string | null;
   issued_at: string;
@@ -354,6 +390,7 @@ export interface PatientTimelineEntry {
 export interface PatientClinicalTimeline {
   patient_id: string;
   patient_name: string;
+  patient_age_years?: number | null;
   clinic_id: string;
   entries: PatientTimelineEntry[];
 }
@@ -382,6 +419,7 @@ export interface Prescription {
   patient_name: string;
   patient_cpf_masked: string;
   patient_birth_date?: string | null;
+  patient_age_years?: number | null;
   items: PrescriptionItem[];
   content_hash: string | null;
   verification_code: string | null;
@@ -404,6 +442,7 @@ export interface PublicPrescriptionVerification {
   doctor_crm_uf: string;
   patient_name: string;
   patient_cpf_masked: string;
+  patient_age_years?: number | null;
   issued_at: string;
   signed_at: string | null;
   signature_provider: string | null;
@@ -455,6 +494,7 @@ export interface FinancialEntry {
   appointment_id: string | null;
   patient_id: string | null;
   patient_name: string | null;
+  patient_age_years?: number | null;
   notes: string | null;
   cancel_reason: string | null;
   cancelled_at: string | null;
@@ -518,6 +558,7 @@ export interface DashboardUpcomingAppointment {
   status: AppointmentStatus;
   patient_id: string;
   patient_name: string;
+  patient_age_years?: number | null;
   doctor_name: string | null;
   doctor_specialty: string | null;
   procedure_name: string | null;

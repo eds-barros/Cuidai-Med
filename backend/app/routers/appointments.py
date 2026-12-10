@@ -17,6 +17,7 @@ from app.core.security import (
     require_roles,
     utc_now,
 )
+from app.core.validators import compute_age_years
 from app.schemas.appointment import (
     AppointmentCancelRequest,
     AppointmentConfirmRequest,
@@ -150,6 +151,12 @@ def _to_appointment_response(appt: Any) -> AppointmentResponse:
     doctor = getattr(appt, "doctor", None)
     procedure = getattr(appt, "procedure", None)
     patient = getattr(appt, "patient", None)
+    patient_birth_raw = getattr(patient, "birthDate", None) if patient else None
+    patient_birth_date = (
+        patient_birth_raw.date()
+        if isinstance(patient_birth_raw, datetime)
+        else patient_birth_raw
+    )
     medical_record = getattr(appt, "medicalRecord", None)
     prescriptions = getattr(appt, "prescriptions", None) or []
     return AppointmentResponse(
@@ -168,6 +175,8 @@ def _to_appointment_response(appt: Any) -> AppointmentResponse:
         patient_id=appt.patientId,
         patient_name=patient.name if patient else "",
         patient_phone=patient.phone if patient else "",
+        patient_birth_date=patient_birth_date,
+        patient_age_years=compute_age_years(patient_birth_date),
         start_time=ensure_utc(appt.startTime),
         end_time=ensure_utc(appt.endTime),
         status=str(appt.status),

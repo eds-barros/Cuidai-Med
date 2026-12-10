@@ -31,6 +31,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   APPOINTMENT_STATUS_META,
   FINANCIAL_CATEGORY_LABELS,
+  formatAgeBR,
   formatCentsBRL,
   formatDateBR,
   formatDateTimeBR,
@@ -617,7 +618,7 @@ export default function DashboardPage() {
                               </span>
                             )}
                           </div>
-                          <p className="mt-1 truncate text-sm font-bold text-slate-900">
+                          <p className="mt-1 flex flex-wrap items-center gap-1.5 truncate text-sm font-bold text-slate-900">
                             {role === "MEDICO" ? (
                               <Link
                                 href={`/pacientes/${appt.patient_id}?appointment=${appt.id}`}
@@ -626,7 +627,12 @@ export default function DashboardPage() {
                                 {appt.patient_name}
                               </Link>
                             ) : (
-                              appt.patient_name
+                              <span>{appt.patient_name}</span>
+                            )}
+                            {formatAgeBR(appt.patient_age_years) && (
+                              <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                                {formatAgeBR(appt.patient_age_years)}
+                              </span>
                             )}
                           </p>
                           <p className="truncate text-xs text-slate-600">

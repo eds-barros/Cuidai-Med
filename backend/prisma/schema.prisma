@@ -148,6 +148,13 @@ enum ReferralStatus {
   CANCELADO
 }
 
+enum AddressType {
+  RESIDENCIAL
+  TRABALHO
+  CORRESPONDENCIA
+  OUTRO
+}
+
 model Account {
   id            String    @id @default(uuid())
   name          String
@@ -181,8 +188,9 @@ model Clinic {
   clinicDoctors    ClinicDoctor[]
   specialties      Specialty[]
   procedures       Procedure[]
-  patients         Patient[]
-  appointments     Appointment[]
+  patients              Patient[]
+  patientAddresses      PatientAddress[]
+  appointments          Appointment[]
   medicalRecords        MedicalRecord[]
   patientHealthSummaries PatientHealthSummary[]
   clinicalDocuments     ClinicalDocument[]
@@ -338,6 +346,7 @@ model Patient {
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
   clinic            Clinic                @relation(fields: [clinicId], references: [id])
+  addresses         PatientAddress[]
   appointments      Appointment[]
   medicalRecords    MedicalRecord[]
   healthSummary     PatientHealthSummary?
@@ -350,6 +359,30 @@ model Patient {
   @@unique([clinicId, cpfHash])
   @@index([clinicId])
   @@map("patients")
+}
+
+model PatientAddress {
+  id           String      @id @default(uuid())
+  clinicId     String      @map("clinic_id")
+  patientId    String      @map("patient_id")
+  label        String      @default("Residencial")
+  addressType  AddressType @default(RESIDENCIAL) @map("address_type")
+  zipCode      String?     @map("zip_code") @db.VarChar(9)
+  street       String
+  number       String?
+  complement   String?
+  neighborhood String?
+  city         String
+  state        String      @db.VarChar(2)
+  isPrimary    Boolean     @default(false) @map("is_primary")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+
+  clinic  Clinic  @relation(fields: [clinicId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([clinicId, patientId])
+  @@map("patient_addresses")
 }
 
 model Procedure {

@@ -1,4 +1,4 @@
-"""Cadastro de pacientes com detecção de duplicidade por CPF na clínica e inativação (RN-30 a RN-32)."""
+"""Cadastro de pacientes com detecção de duplicidade por CPF na clínica, múltiplos endereços e inativação (RN-30 a RN-32)."""
 
 from __future__ import annotations
 
@@ -17,9 +17,13 @@ from app.core.crypto import (
 )
 from app.core.database import get_db
 from app.core.security import ClinicContext, get_clinic_context, require_roles, utc_now
-from app.core.validators import normalize_cpf, validate_cpf
+from app.core.validators import compute_age_years, normalize_cpf, validate_cpf
 from app.schemas.patient import (
+    ADDRESS_TYPE_DEFAULT_LABELS,
     DuplicateCheckResponse,
+    PatientAddressInput,
+    PatientAddressResponse,
+    PatientAddressUpdateRequest,
     PatientCreateRequest,
     PatientResponse,
     PatientUpdateRequest,
@@ -27,10 +31,37 @@ from app.schemas.patient import (
 
 router = APIRouter(prefix="/patients", tags=["Pacientes"])
 
+_PATIENT_INCLUDE = {"addresses": True}
+
+
+def _to_address_response(addr: Any) -> PatientAddressResponse:
+    return PatientAddressResponse(
+        id=addr.id,
+        address_type=str(addr.addressType),
+        label=addr.label,
+        zip_code=addr.zipCode,
+        street=addr.street,
+        number=addr.number,
+        complement=addr.complement,
+        neighborhood=addr.neighborhood,
+        city=addr.city,
+        state=addr.state,
+        is_primary=bool(addr.isPrimary),
+    )
+
 
 def _to_patient_response(patient: Any) -> PatientResponse:
     cpf_plain = decrypt_text(patient.cpfEncrypted)
-    birth_date = patient.birthDate.date() if isinstance(patient.birthDate, datetime) else patient.birthDate
+    birth_date = (
+        patient.birthDate.date()
+        if isinstance(patient.birthDate, datetime)
+        else patient.birthDate
+    )
+    raw_addresses = getattr(patient, "addresses", None) or []
+    sorted_addresses = sorted(
+        raw_addresses,
+        key=lambda a: (not bool(a.isPrimary), getattr(a, "createdAt", datetime.min)),
+    )
     return PatientResponse(
         id=patient.id,
         clinic_id=patient.clinicId,
@@ -38,12 +69,74 @@ def _to_patient_response(patient: Any) -> PatientResponse:
         cpf=format_cpf(cpf_plain),
         cpf_masked=mask_cpf(cpf_plain),
         birth_date=birth_date,
+        age_years=compute_age_years(birth_date),
         phone=patient.phone,
         email=patient.email,
+        addresses=[_to_address_response(a) for a in sorted_addresses],
         is_active=patient.isActive,
         deactivated_at=patient.deactivatedAt,
         created_at=patient.createdAt,
     )
+
+
+def _build_address_data(
+    *,
+    clinic_id: str,
+    patient_id: str,
+    item: PatientAddressInput,
+    is_primary: bool,
+) -> dict[str, Any]:
+    label = (
+        item.label.strip()
+        if item.label and item.label.strip()
+        else ADDRESS_TYPE_DEFAULT_LABELS.get(item.address_type, "Residencial")
+    )
+    return {
+        "clinicId": clinic_id,
+        "patientId": patient_id,
+        "addressType": item.address_type,
+        "label": label,
+        "zipCode": item.zip_code,
+        "street": item.street.strip(),
+        "number": item.number.strip() if item.number and item.number.strip() else None,
+        "complement": (
+            item.complement.strip()
+            if item.complement and item.complement.strip()
+            else None
+        ),
+        "neighborhood": (
+            item.neighborhood.strip()
+            if item.neighborhood and item.neighborhood.strip()
+            else None
+        ),
+        "city": item.city.strip(),
+        "state": item.state,
+        "isPrimary": is_primary,
+    }
+
+
+async def _replace_patient_addresses(
+    db: Any,
+    *,
+    clinic_id: str,
+    patient_id: str,
+    addresses: list[PatientAddressInput],
+) -> None:
+    await db.patientaddress.delete_many(
+        where={"clinicId": clinic_id, "patientId": patient_id}
+    )
+    if not addresses:
+        return
+    primary_idx = next((i for i, a in enumerate(addresses) if a.is_primary), 0)
+    for idx, item in enumerate(addresses):
+        await db.patientaddress.create(
+            data=_build_address_data(
+                clinic_id=clinic_id,
+                patient_id=patient_id,
+                item=item,
+                is_primary=(idx == primary_idx),
+            )
+        )
 
 
 @router.get(
@@ -66,7 +159,8 @@ async def check_patient_duplicate(
 
     cpf_hash = blind_index_cpf(ctx.clinic_id, normalized)
     existing = await db.patient.find_first(
-        where={"clinicId": ctx.clinic_id, "cpfHash": cpf_hash}
+        where={"clinicId": ctx.clinic_id, "cpfHash": cpf_hash},
+        include=_PATIENT_INCLUDE,
     )
     if existing:
         return DuplicateCheckResponse(
@@ -93,6 +187,7 @@ async def list_patients(
 
     patients = await db.patient.find_many(
         where=where,
+        include=_PATIENT_INCLUDE,
         order={"name": "asc"},
     )
     responses = [_to_patient_response(p) for p in patients]
@@ -104,10 +199,20 @@ async def list_patients(
         for item in responses:
             cpf_digits = normalize_cpf(item.cpf)
             phone_digits = normalize_cpf(item.phone)
+            addr_match = any(
+                needle in a.street.lower()
+                or needle in a.city.lower()
+                or (a.neighborhood and needle in a.neighborhood.lower())
+                for a in item.addresses
+            )
             if (
                 needle in item.name.lower()
                 or (item.email and needle in item.email.lower())
-                or (needle_digits and (needle_digits in cpf_digits or needle_digits in phone_digits))
+                or addr_match
+                or (
+                    needle_digits
+                    and (needle_digits in cpf_digits or needle_digits in phone_digits)
+                )
             ):
                 filtered.append(item)
         return filtered
@@ -125,7 +230,8 @@ async def get_patient(
     db: Any = Depends(get_db),
 ) -> PatientResponse:
     patient = await db.patient.find_first(
-        where={"id": patient_id, "clinicId": ctx.clinic_id}
+        where={"id": patient_id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
     )
     if not patient:
         raise HTTPException(
@@ -139,7 +245,7 @@ async def get_patient(
     "",
     response_model=PatientResponse,
     status_code=status.HTTP_201_CREATED,
-    summary="Cadastrar paciente com bloqueio de duplicidade por CPF na clínica (RN-30, RN-31)",
+    summary="Cadastrar paciente com múltiplos endereços e bloqueio de duplicidade por CPF (RN-30, RN-31)",
 )
 async def create_patient(
     payload: PatientCreateRequest,
@@ -148,7 +254,8 @@ async def create_patient(
 ) -> PatientResponse:
     cpf_hash = blind_index_cpf(ctx.clinic_id, payload.cpf)
     existing = await db.patient.find_first(
-        where={"clinicId": ctx.clinic_id, "cpfHash": cpf_hash}
+        where={"clinicId": ctx.clinic_id, "cpfHash": cpf_hash},
+        include=_PATIENT_INCLUDE,
     )
     if existing:
         existing_dto = _to_patient_response(existing)
@@ -183,6 +290,19 @@ async def create_patient(
             "email": payload.email.strip().lower() if payload.email else None,
         }
     )
+
+    if payload.addresses:
+        await _replace_patient_addresses(
+            db,
+            clinic_id=ctx.clinic_id,
+            patient_id=patient.id,
+            addresses=payload.addresses,
+        )
+
+    loaded = await db.patient.find_first(
+        where={"id": patient.id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
     await record_audit(
         db,
         clinic_id=ctx.clinic_id,
@@ -190,14 +310,15 @@ async def create_patient(
         action="CREATE",
         entity_type="PATIENT",
         entity_id=patient.id,
+        metadata={"addresses_count": len(payload.addresses)},
     )
-    return _to_patient_response(patient)
+    return _to_patient_response(loaded or patient)
 
 
 @router.patch(
     "/{patient_id}",
     response_model=PatientResponse,
-    summary="Atualizar dados cadastrais do paciente",
+    summary="Atualizar dados cadastrais e endereços do paciente",
 )
 async def update_patient(
     patient_id: str,
@@ -206,7 +327,8 @@ async def update_patient(
     db: Any = Depends(get_db),
 ) -> PatientResponse:
     patient = await db.patient.find_first(
-        where={"id": patient_id, "clinicId": ctx.clinic_id}
+        where={"id": patient_id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
     )
     if not patient:
         raise HTTPException(
@@ -221,7 +343,8 @@ async def update_patient(
         new_hash = blind_index_cpf(ctx.clinic_id, payload.cpf)
         if new_hash != patient.cpfHash:
             clash = await db.patient.find_first(
-                where={"clinicId": ctx.clinic_id, "cpfHash": new_hash}
+                where={"clinicId": ctx.clinic_id, "cpfHash": new_hash},
+                include=_PATIENT_INCLUDE,
             )
             if clash and clash.id != patient.id:
                 existing_dto = _to_patient_response(clash)
@@ -250,7 +373,21 @@ async def update_patient(
         data["isActive"] = payload.is_active
         data["deactivatedAt"] = None if payload.is_active else utc_now()
 
-    updated = await db.patient.update(where={"id": patient.id}, data=data) if data else patient
+    if data:
+        await db.patient.update(where={"id": patient.id}, data=data)
+
+    if payload.addresses is not None:
+        await _replace_patient_addresses(
+            db,
+            clinic_id=ctx.clinic_id,
+            patient_id=patient.id,
+            addresses=payload.addresses,
+        )
+
+    loaded = await db.patient.find_first(
+        where={"id": patient.id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
     await record_audit(
         db,
         clinic_id=ctx.clinic_id,
@@ -259,7 +396,176 @@ async def update_patient(
         entity_type="PATIENT",
         entity_id=patient.id,
     )
-    return _to_patient_response(updated)
+    return _to_patient_response(loaded or patient)
+
+
+@router.post(
+    "/{patient_id}/addresses",
+    response_model=PatientResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Adicionar endereço ao paciente (residencial, trabalho, correspondência etc.)",
+)
+async def add_patient_address(
+    patient_id: str,
+    payload: PatientAddressInput,
+    ctx: ClinicContext = Depends(require_roles("GESTOR", "SECRETARIA", "MEDICO")),
+    db: Any = Depends(get_db),
+) -> PatientResponse:
+    patient = await db.patient.find_first(
+        where={"id": patient_id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
+    if not patient:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Paciente não encontrado nesta clínica.",
+        )
+
+    existing_addresses = getattr(patient, "addresses", None) or []
+    make_primary = payload.is_primary or len(existing_addresses) == 0
+    if make_primary and existing_addresses:
+        await db.patientaddress.update_many(
+            where={"clinicId": ctx.clinic_id, "patientId": patient.id},
+            data={"isPrimary": False},
+        )
+
+    await db.patientaddress.create(
+        data=_build_address_data(
+            clinic_id=ctx.clinic_id,
+            patient_id=patient.id,
+            item=payload,
+            is_primary=make_primary,
+        )
+    )
+
+    loaded = await db.patient.find_first(
+        where={"id": patient.id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
+    await record_audit(
+        db,
+        clinic_id=ctx.clinic_id,
+        user_id=ctx.user.id,
+        action="UPDATE",
+        entity_type="PATIENT",
+        entity_id=patient.id,
+        metadata={"event": "address_added", "address_type": payload.address_type},
+    )
+    return _to_patient_response(loaded)
+
+
+@router.patch(
+    "/{patient_id}/addresses/{address_id}",
+    response_model=PatientResponse,
+    summary="Atualizar um endereço específico do paciente",
+)
+async def update_patient_address(
+    patient_id: str,
+    address_id: str,
+    payload: PatientAddressUpdateRequest,
+    ctx: ClinicContext = Depends(require_roles("GESTOR", "SECRETARIA", "MEDICO")),
+    db: Any = Depends(get_db),
+) -> PatientResponse:
+    addr = await db.patientaddress.find_first(
+        where={"id": address_id, "patientId": patient_id, "clinicId": ctx.clinic_id}
+    )
+    if not addr:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Endereço não encontrado para este paciente nesta clínica.",
+        )
+
+    data: dict[str, Any] = {}
+    if payload.address_type is not None:
+        data["addressType"] = payload.address_type
+    if payload.label is not None:
+        data["label"] = (
+            payload.label.strip()
+            if payload.label.strip()
+            else ADDRESS_TYPE_DEFAULT_LABELS.get(
+                payload.address_type or str(addr.addressType), "Residencial"
+            )
+        )
+    if payload.zip_code is not None:
+        data["zipCode"] = payload.zip_code
+    if payload.street is not None:
+        data["street"] = payload.street.strip()
+    if payload.number is not None:
+        data["number"] = payload.number.strip() or None
+    if payload.complement is not None:
+        data["complement"] = payload.complement.strip() or None
+    if payload.neighborhood is not None:
+        data["neighborhood"] = payload.neighborhood.strip() or None
+    if payload.city is not None:
+        data["city"] = payload.city.strip()
+    if payload.state is not None:
+        data["state"] = payload.state
+    if payload.is_primary is True:
+        await db.patientaddress.update_many(
+            where={"clinicId": ctx.clinic_id, "patientId": patient_id},
+            data={"isPrimary": False},
+        )
+        data["isPrimary"] = True
+    elif payload.is_primary is False:
+        data["isPrimary"] = False
+
+    if data:
+        await db.patientaddress.update(where={"id": addr.id}, data=data)
+
+    loaded = await db.patient.find_first(
+        where={"id": patient_id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
+    return _to_patient_response(loaded)
+
+
+@router.delete(
+    "/{patient_id}/addresses/{address_id}",
+    response_model=PatientResponse,
+    summary="Remover um endereço do cadastro do paciente",
+)
+async def delete_patient_address(
+    patient_id: str,
+    address_id: str,
+    ctx: ClinicContext = Depends(require_roles("GESTOR", "SECRETARIA", "MEDICO")),
+    db: Any = Depends(get_db),
+) -> PatientResponse:
+    addr = await db.patientaddress.find_first(
+        where={"id": address_id, "patientId": patient_id, "clinicId": ctx.clinic_id}
+    )
+    if not addr:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Endereço não encontrado para este paciente nesta clínica.",
+        )
+
+    was_primary = bool(addr.isPrimary)
+    await db.patientaddress.delete(where={"id": addr.id})
+
+    if was_primary:
+        remaining = await db.patientaddress.find_many(
+            where={"clinicId": ctx.clinic_id, "patientId": patient_id},
+            order={"createdAt": "asc"},
+        )
+        if remaining:
+            await db.patientaddress.update(
+                where={"id": remaining[0].id}, data={"isPrimary": True}
+            )
+
+    loaded = await db.patient.find_first(
+        where={"id": patient_id, "clinicId": ctx.clinic_id},
+        include=_PATIENT_INCLUDE,
+    )
+    await record_audit(
+        db,
+        clinic_id=ctx.clinic_id,
+        user_id=ctx.user.id,
+        action="UPDATE",
+        entity_type="PATIENT",
+        entity_id=patient_id,
+        metadata={"event": "address_removed", "address_id": address_id},
+    )
+    return _to_patient_response(loaded)
 
 
 async def _deactivate_patient_impl(
@@ -283,6 +589,7 @@ async def _deactivate_patient_impl(
     updated = await db.patient.update(
         where={"id": patient.id},
         data={"isActive": False, "deactivatedAt": utc_now()},
+        include=_PATIENT_INCLUDE,
     )
     await record_audit(
         db,

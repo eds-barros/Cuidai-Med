@@ -17,6 +17,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
   FINANCIAL_CATEGORY_LABELS,
+  formatAgeBR,
   formatCentsBRL,
   formatDateBR,
   formatDateTimeBR,
@@ -643,6 +644,15 @@ export default function FinanceiroPage() {
 
                     <p className="text-xs text-slate-600">
                       Vencimento: <strong>{formatDateBR(entry.due_date)}</strong>
+                      {entry.patient_name && (
+                        <>
+                          {" "}
+                          • Paciente: <strong>{entry.patient_name}</strong>
+                          {formatAgeBR(entry.patient_age_years)
+                            ? ` (${formatAgeBR(entry.patient_age_years)})`
+                            : ""}
+                        </>
+                      )}
                       {entry.counterparty && (
                         <>
                           {" "}
@@ -865,11 +875,15 @@ export default function FinanceiroPage() {
                   className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 >
                   <option value="">Nenhum / Lote convênio</option>
-                  {patients.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
+                  {patients.map((p) => {
+                    const ageTxt = formatAgeBR(p.age_years, p.birth_date);
+                    return (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {ageTxt ? ` (${ageTxt})` : ""}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
               <div>

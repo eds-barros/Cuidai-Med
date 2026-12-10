@@ -43,6 +43,7 @@ class PrescriptionResponse(BaseModel):
     patient_name: str
     patient_cpf_masked: str
     patient_birth_date: date | None = None
+    patient_age_years: int | None = None
     items: list[PrescriptionItem]
     content_hash: str | None = None
     verification_code: str | None = None
@@ -65,6 +66,7 @@ class PublicPrescriptionVerificationResponse(BaseModel):
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    patient_age_years: int | None = None
     issued_at: datetime
     signed_at: datetime | None = None
     signature_provider: str | None = None

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date, datetime, timedelta, timezone
 import re
 
 VALID_UFS: frozenset[str] = frozenset(
@@ -67,3 +68,28 @@ def normalize_phone(value: str) -> str:
     if len(digits) < 10 or len(digits) > 13:
         raise ValueError("Telefone inválido. Informe DDD e número (ex.: (11) 99999-8888).")
     return cleaned
+
+
+def normalize_cep(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    digits = "".join(ch for ch in cleaned if ch.isdigit())
+    if len(digits) != 8:
+        raise ValueError("CEP inválido. Informe 8 dígitos (ex.: 01415-000).")
+    return f"{digits[:5]}-{digits[5:]}"
+
+
+def compute_age_years(
+    birth_date: date | datetime | None,
+    reference_date: date | None = None,
+) -> int | None:
+    """Calcula a idade em anos completos a partir da data de nascimento (horário de Brasília)."""
+    if birth_date is None:
+        return None
+    b_date = birth_date.date() if isinstance(birth_date, datetime) else birth_date
+    ref = reference_date or datetime.now(timezone(timedelta(hours=-3))).date()
+    years = ref.year - b_date.year - ((ref.month, ref.day) < (b_date.month, b_date.day))
+    return years if years >= 0 else None

@@ -18,6 +18,7 @@ from app.core.security import (
     get_current_doctor_in_clinic,
     utc_now,
 )
+from app.core.validators import compute_age_years
 from app.schemas.medical_record import (
     ClinicalCancelRequest,
     ClinicalContent,
@@ -118,7 +119,9 @@ def _generate_doc_verification_code() -> str:
     return "".join(secrets.choice(alphabet) for _ in range(11))
 
 
-def _to_document_response(doc: Any, clinic: Any | None = None) -> ClinicalDocumentResponse:
+def _to_document_response(
+    doc: Any, clinic: Any | None = None, patient: Any | None = None
+) -> ClinicalDocumentResponse:
     decrypted = decrypt_json(doc.contentEncrypted)
     code = decrypted.get("verification_code") or (
         hashlib.sha256(doc.id.encode("utf-8")).hexdigest()[:11].upper()
@@ -127,6 +130,11 @@ def _to_document_response(doc: Any, clinic: Any | None = None) -> ClinicalDocume
     verification_url = f"{app_base}/verificar-documento/{code}"
     clinic_name = decrypted.get("clinic_name") or (clinic.name if clinic else "CuidaíMed")
     clinic_phone = decrypted.get("clinic_phone") or (clinic.phone if clinic else None)
+    patient_age = (
+        compute_age_years(getattr(patient, "birthDate", None))
+        if patient is not None
+        else decrypted.get("patient_age_years")
+    )
     return ClinicalDocumentResponse(
         id=doc.id,
         clinic_id=doc.clinicId,
@@ -147,6 +155,7 @@ def _to_document_response(doc: Any, clinic: Any | None = None) -> ClinicalDocume
         doctor_crm_uf=doc.doctorCrmUfSnapshot,
         patient_name=doc.patientNameSnapshot,
         patient_cpf_masked=doc.patientCpfMaskedSnapshot,
+        patient_age_years=patient_age,
         verification_code=code,
         verification_url=verification_url,
         status=str(doc.status),
@@ -155,9 +164,14 @@ def _to_document_response(doc: Any, clinic: Any | None = None) -> ClinicalDocume
     )
 
 
-def _to_exam_request_response(req: Any) -> ExamRequestResponse:
+def _to_exam_request_response(req: Any, patient: Any | None = None) -> ExamRequestResponse:
     decrypted = decrypt_json(req.contentEncrypted)
     exams = [RequestedExamItem(**e) for e in decrypted.get("exams", [])]
+    patient_age = (
+        compute_age_years(getattr(patient, "birthDate", None))
+        if patient is not None
+        else decrypted.get("patient_age_years")
+    )
     return ExamRequestResponse(
         id=req.id,
         clinic_id=req.clinicId,
@@ -173,14 +187,20 @@ def _to_exam_request_response(req: Any) -> ExamRequestResponse:
         doctor_crm_uf=req.doctorCrmUfSnapshot,
         patient_name=req.patientNameSnapshot,
         patient_cpf_masked=req.patientCpfMaskedSnapshot,
+        patient_age_years=patient_age,
         status=str(req.status),
         cancel_reason=req.cancelReason,
         issued_at=ensure_utc(req.issuedAt),
     )
 
 
-def _to_referral_response(ref: Any) -> ClinicalReferralResponse:
+def _to_referral_response(ref: Any, patient: Any | None = None) -> ClinicalReferralResponse:
     decrypted = decrypt_json(ref.contentEncrypted)
+    patient_age = (
+        compute_age_years(getattr(patient, "birthDate", None))
+        if patient is not None
+        else decrypted.get("patient_age_years")
+    )
     return ClinicalReferralResponse(
         id=ref.id,
         clinic_id=ref.clinicId,
@@ -198,6 +218,7 @@ def _to_referral_response(ref: Any) -> ClinicalReferralResponse:
         doctor_crm_uf=ref.doctorCrmUfSnapshot,
         patient_name=ref.patientNameSnapshot,
         patient_cpf_masked=ref.patientCpfMaskedSnapshot,
+        patient_age_years=patient_age,
         status=str(ref.status),
         cancel_reason=ref.cancelReason,
         issued_at=ensure_utc(ref.issuedAt),
@@ -455,6 +476,7 @@ async def get_patient_clinical_timeline(
     return PatientClinicalTimelineResponse(
         patient_id=patient.id,
         patient_name=patient.name,
+        patient_age_years=compute_age_years(patient.birthDate),
         clinic_id=ctx.clinic_id,
         entries=entries,
     )
@@ -598,7 +620,7 @@ async def list_patient_clinical_documents(
         entity_id=patient.id,
         metadata={"event": "clinical_documents_list", "count": len(docs)},
     )
-    return [_to_document_response(d, ctx.clinic) for d in docs]
+    return [_to_document_response(d, ctx.clinic, patient) for d in docs]
 
 
 @router.post(
@@ -659,7 +681,7 @@ async def create_clinical_document(
             "verification_code": verification_code,
         },
     )
-    return _to_document_response(doc, ctx.clinic)
+    return _to_document_response(doc, ctx.clinic, patient)
 
 
 @router.post(
@@ -733,7 +755,7 @@ async def list_patient_exam_requests(
         entity_id=patient.id,
         metadata={"event": "exam_requests_list", "count": len(items)},
     )
-    return [_to_exam_request_response(i) for i in items]
+    return [_to_exam_request_response(i, patient) for i in items]
 
 
 @router.post(
@@ -783,7 +805,7 @@ async def create_exam_request(
         entity_id=req.id,
         metadata={"event": "exam_request_created", "exams_count": len(payload.exams)},
     )
-    return _to_exam_request_response(req)
+    return _to_exam_request_response(req, patient)
 
 
 @router.patch(
@@ -860,7 +882,7 @@ async def list_patient_referrals(
         entity_id=patient.id,
         metadata={"event": "referrals_list", "count": len(refs)},
     )
-    return [_to_referral_response(r) for r in refs]
+    return [_to_referral_response(r, patient) for r in refs]
 
 
 @router.post(
@@ -920,7 +942,7 @@ async def create_clinical_referral(
             "priority": payload.priority,
         },
     )
-    return _to_referral_response(ref)
+    return _to_referral_response(ref, patient)
 
 
 @router.patch(

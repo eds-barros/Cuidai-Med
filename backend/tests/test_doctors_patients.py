@@ -254,3 +254,96 @@ async def test_specialties_defaults_crud_duplicate_block_and_inactivation(client
     assert react.json()["is_active"] is True
     assert react.json()["name"] == "Nutrologia Clínica"
 
+
+@pytest.mark.asyncio
+async def test_patient_age_and_multiple_addresses_crud(client, fake_db):
+    reg = await client.post(
+        "/api/v1/auth/register",
+        json={
+            "account_name": "Clínica Endereços",
+            "clinic_name": "Clínica Endereços SP",
+            "user_name": "Gestor End",
+            "email": "gestor@end.com.br",
+            "password": "SenhaForte@123",
+        },
+    )
+    token = reg.json()["access_token"]
+    clinic_id = reg.json()["user"]["clinics"][0]["clinic_id"]
+    headers = auth_headers(token, clinic_id)
+
+    # Cria paciente com data de nascimento e 2 endereços (Residencial + Trabalho)
+    create_resp = await client.post(
+        "/api/v1/patients",
+        headers=headers,
+        json={
+            "name": "Fernanda Lopes",
+            "cpf": "52998224725",
+            "birth_date": "1990-01-15",
+            "phone": "(11) 98888-1111",
+            "addresses": [
+                {
+                    "address_type": "RESIDENCIAL",
+                    "label": "Casa",
+                    "zip_code": "01415001",
+                    "street": "Rua Bela Cintra",
+                    "number": "1420",
+                    "complement": "Apto 82",
+                    "neighborhood": "Consolação",
+                    "city": "São Paulo",
+                    "state": "sp",
+                    "is_primary": True,
+                },
+                {
+                    "address_type": "TRABALHO",
+                    "label": "Escritório",
+                    "zip_code": "01310-100",
+                    "street": "Av. Paulista",
+                    "number": "1374",
+                    "neighborhood": "Bela Vista",
+                    "city": "São Paulo",
+                    "state": "SP",
+                    "is_primary": False,
+                },
+            ],
+        },
+    )
+    assert create_resp.status_code == 201
+    pat = create_resp.json()
+    assert pat["age_years"] is not None and pat["age_years"] >= 35
+    assert len(pat["addresses"]) == 2
+    assert pat["addresses"][0]["is_primary"] is True
+    assert pat["addresses"][0]["zip_code"] == "01415-001"
+    assert pat["addresses"][0]["state"] == "SP"
+    assert pat["addresses"][1]["address_type"] == "TRABALHO"
+
+    # Adiciona 3º endereço (Correspondência) via sub-endpoint marcando como principal
+    add_addr = await client.post(
+        f"/api/v1/patients/{pat['id']}/addresses",
+        headers=headers,
+        json={
+            "address_type": "CORRESPONDENCIA",
+            "street": "Rua Vergueiro",
+            "number": "500",
+            "city": "São Paulo",
+            "state": "SP",
+            "is_primary": True,
+        },
+    )
+    assert add_addr.status_code == 201
+    addrs = add_addr.json()["addresses"]
+    assert len(addrs) == 3
+    primary = [a for a in addrs if a["is_primary"]]
+    assert len(primary) == 1
+    assert primary[0]["address_type"] == "CORRESPONDENCIA"
+
+    # Remove o endereço principal -> outro endereço vira principal automaticamente
+    del_addr = await client.delete(
+        f"/api/v1/patients/{pat['id']}/addresses/{primary[0]['id']}",
+        headers=headers,
+    )
+    assert del_addr.status_code == 200
+    remaining = del_addr.json()["addresses"]
+    assert len(remaining) == 2
+    assert sum(1 for a in remaining if a["is_primary"]) == 1
+
+

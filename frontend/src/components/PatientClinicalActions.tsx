@@ -19,6 +19,7 @@ import { PrintablePrescription } from "@/components/PrintablePrescription";
 import { ApiError, apiFetch } from "@/lib/api";
 import {
   CLINICAL_DOCUMENT_TYPE_LABELS,
+  formatAgeBR,
   formatDateTimeBR,
   PRESCRIPTION_STATUS_META,
 } from "@/lib/formatters";
@@ -1055,8 +1056,11 @@ export function PatientClinicalActions({
                 CuidaíMed • Solicitação de Exames ({printExam.urgency})
               </p>
               <p className="mt-2 text-xs text-slate-600">
-                Paciente: <strong>{printExam.patient_name}</strong> (CPF{" "}
-                {printExam.patient_cpf_masked}) • Data: {formatDateTimeBR(printExam.issued_at)}
+                Paciente: <strong>{printExam.patient_name}</strong>
+                {formatAgeBR(printExam.patient_age_years)
+                  ? ` (${formatAgeBR(printExam.patient_age_years)})`
+                  : ""}{" "}
+                • CPF {printExam.patient_cpf_masked} • Data: {formatDateTimeBR(printExam.issued_at)}
               </p>
               <p className="mt-3 text-xs text-slate-800">
                 <strong>Indicação clínica:</strong> {printExam.clinical_indication}
@@ -1112,8 +1116,11 @@ export function PatientClinicalActions({
                 Destino: {printRef.target_specialty} — {printRef.target_service}
               </h3>
               <p className="mt-1 text-xs text-slate-600">
-                Paciente: <strong>{printRef.patient_name}</strong> (CPF{" "}
-                {printRef.patient_cpf_masked}) • Data: {formatDateTimeBR(printRef.issued_at)}
+                Paciente: <strong>{printRef.patient_name}</strong>
+                {formatAgeBR(printRef.patient_age_years)
+                  ? ` (${formatAgeBR(printRef.patient_age_years)})`
+                  : ""}{" "}
+                • CPF {printRef.patient_cpf_masked} • Data: {formatDateTimeBR(printRef.issued_at)}
               </p>
               <div className="mt-4 space-y-2 text-xs text-slate-800">
                 <p>

@@ -15,6 +15,7 @@ from app.core.security import (
     require_roles,
     utc_now,
 )
+from app.core.validators import compute_age_years
 from app.schemas.financial import (
     PAYABLE_CATEGORIES,
     RECEIVABLE_CATEGORIES,
@@ -77,6 +78,9 @@ def _to_entry_response(entry: Any, today: date | None = None) -> FinancialEntryR
         appointment_id=entry.appointmentId,
         patient_id=entry.patientId,
         patient_name=patient.name if patient else None,
+        patient_age_years=(
+            compute_age_years(getattr(patient, "birthDate", None)) if patient else None
+        ),
         notes=entry.notes,
         cancel_reason=entry.cancelReason,
         cancelled_at=ensure_utc(entry.cancelledAt) if entry.cancelledAt else None,

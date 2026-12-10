@@ -83,6 +83,7 @@ class PatientTimelineAppointment(BaseModel):
 class PatientClinicalTimelineResponse(BaseModel):
     patient_id: str
     patient_name: str
+    patient_age_years: int | None = None
     clinic_id: str
     entries: list[PatientTimelineAppointment]
 
@@ -164,6 +165,7 @@ class ClinicalDocumentResponse(BaseModel):
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    patient_age_years: int | None = None
     verification_code: str | None = None
     verification_url: str | None = None
     status: str
@@ -207,6 +209,7 @@ class ExamRequestResponse(BaseModel):
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    patient_age_years: int | None = None
     status: str
     cancel_reason: str | None = None
     issued_at: datetime
@@ -247,6 +250,7 @@ class ClinicalReferralResponse(BaseModel):
     doctor_crm_uf: str
     patient_name: str
     patient_cpf_masked: str
+    patient_age_years: int | None = None
     status: str
     cancel_reason: str | None = None
     issued_at: datetime

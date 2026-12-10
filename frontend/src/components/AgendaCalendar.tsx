@@ -3,6 +3,7 @@
 import React, { useMemo } from "react";
 import { CalendarPlus, ChevronLeft, ChevronRight } from "lucide-react";
 import {
+  formatAgeBR,
   formatTimeBR,
   toISODateLocal,
   WEEKDAYS_PT,
@@ -244,14 +245,16 @@ export function AgendaCalendar({
               {/* Prévia das consultas no modo expandido (Somente Calendário) */}
               {expanded && dayAppts.length > 0 ? (
                 <div className="mt-1.5 space-y-1 overflow-hidden">
-                  {dayAppts.slice(0, 3).map((appt) => (
+                  {dayAppts.slice(0, 3).map((appt) => {
+                    const ageTxt = formatAgeBR(appt.patient_age_years, appt.patient_birth_date);
+                    return (
                     <div
                       key={appt.id}
                       className={`truncate rounded border px-1.5 py-0.5 text-[10px] font-medium ${STATUS_CHIP_STYLE[appt.status]}`}
                       title={
                         appt.type === "PROCEDIMENTO"
-                          ? `${formatTimeBR(appt.start_time)} — Exame: ${appt.procedure_name ?? "Procedimento"} (${appt.patient_name})`
-                          : `${formatTimeBR(appt.start_time)} — ${appt.patient_name}`
+                          ? `${formatTimeBR(appt.start_time)} — Exame: ${appt.procedure_name ?? "Procedimento"} (${appt.patient_name}${ageTxt ? `, ${ageTxt}` : ""})`
+                          : `${formatTimeBR(appt.start_time)} — ${appt.patient_name}${ageTxt ? ` (${ageTxt})` : ""}`
                       }
                     >
                       <span className="font-mono font-bold">
@@ -259,9 +262,10 @@ export function AgendaCalendar({
                       </span>{" "}
                       {appt.type === "PROCEDIMENTO"
                         ? `[Exame] ${appt.procedure_name?.split(" ")[0] ?? ""}`
-                        : appt.patient_name.split(" ")[0]}
+                        : `${appt.patient_name.split(" ")[0]}${ageTxt ? ` (${ageTxt})` : ""}`}
                     </div>
-                  ))}
+                    );
+                  })}
                   {dayAppts.length > 3 && (
                     <div className="px-1 text-[10px] font-semibold text-brand-700">
                       +{dayAppts.length - 3} mais

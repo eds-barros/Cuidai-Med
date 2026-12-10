@@ -69,7 +69,10 @@ export function PrintablePrescription({ prescription: rx }: Props) {
   const displayFullUrl = verificationUrl.replace(/^https?:\/\//, "");
   const accessPin = deriveAccessPin(rx);
   const clinicName = rx.clinic_name || "Clínica CuidaíMed";
-  const ageYears = calculateAgeYears(rx.patient_birth_date, rx.issued_at);
+  const ageYears =
+    typeof rx.patient_age_years === "number"
+      ? rx.patient_age_years
+      : calculateAgeYears(rx.patient_birth_date, rx.issued_at);
   const issuedDate = formatDateBR(rx.issued_at);
   const signedDateTime = formatDateTimeSecondsBR(rx.signed_at || rx.issued_at);
   const isSuperseded = rx.status === "SUBSTITUIDA";

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  formatAgeBR,
   formatBRL,
+  formatCEPInput,
   formatCentsBRL,
   formatCPFInput,
   formatDateBR,
@@ -30,5 +32,12 @@ describe("formatadores e validadores brasileiros (pt-BR)", () => {
     expect(parseBRLToCents("1.250,50")).toBe(125050);
     expect(parseBRLToCents("R$ 95,00")).toBe(9500);
     expect(formatDateBR("2026-12-09")).toBe("09/12/2026");
+  });
+
+  it("formata CEP e idade do paciente em português", () => {
+    expect(formatCEPInput("01415001")).toBe("01415-001");
+    expect(formatAgeBR(38)).toBe("38 anos");
+    expect(formatAgeBR(1)).toBe("1 ano");
+    expect(formatAgeBR(null, null)).toBeNull();
   });
 });

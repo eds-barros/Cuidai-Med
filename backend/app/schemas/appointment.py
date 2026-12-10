@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 from pydantic import BaseModel, Field
 
@@ -62,6 +62,8 @@ class AppointmentResponse(BaseModel):
     patient_id: str
     patient_name: str
     patient_phone: str
+    patient_birth_date: date | None = None
+    patient_age_years: int | None = None
     start_time: datetime
     end_time: datetime
     status: str

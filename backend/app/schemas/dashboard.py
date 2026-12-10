@@ -37,6 +37,7 @@ class DashboardUpcomingAppointment(BaseModel):
     status: str
     patient_id: str
     patient_name: str
+    patient_age_years: int | None = None
     doctor_name: str | None = None
     doctor_specialty: str | None = None
     procedure_name: str | None = None

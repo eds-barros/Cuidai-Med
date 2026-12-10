@@ -1,8 +1,10 @@
 import type {
+  AddressType,
   AppointmentStatus,
   ClinicRole,
   ClinicalDocumentType,
   FinancialCategory,
+  PatientAddress,
   PaymentMethod,
   PrescriptionStatus,
   ProcedureCategory,
@@ -171,6 +173,67 @@ export const CLINICAL_DOCUMENT_TYPE_LABELS: Record<ClinicalDocumentType, string>
   LAUDO_RELATORIO: "Laudo / Relatório Clínico",
   OUTRO: "Outro Documento Clínico",
 };
+
+export const ADDRESS_TYPE_LABELS: Record<AddressType, string> = {
+  RESIDENCIAL: "Residencial",
+  TRABALHO: "Trabalho",
+  CORRESPONDENCIA: "Correspondência",
+  OUTRO: "Outro",
+};
+
+export function formatCEPInput(raw: string): string {
+  const digits = raw.replace(/\D/g, "").slice(0, 8);
+  if (digits.length <= 5) return digits;
+  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+}
+
+export function calculateAgeYears(birthDate?: string | null): number | null {
+  if (!birthDate) return null;
+  const iso = birthDate.length === 10 ? `${birthDate}T12:00:00` : birthDate;
+  const birth = new Date(iso);
+  if (Number.isNaN(birth.getTime())) return null;
+  const todayStr = toISODateLocal(new Date());
+  const [ty, tm, td] = todayStr.split("-").map(Number);
+  const by = birth.getFullYear();
+  const bm = birth.getMonth() + 1;
+  const bd = birth.getDate();
+  let age = ty - by;
+  if (tm < bm || (tm === bm && td < bd)) {
+    age -= 1;
+  }
+  return age >= 0 ? age : null;
+}
+
+export function formatAgeBR(
+  ageYears?: number | null,
+  birthDate?: string | null
+): string | null {
+  const resolved =
+    typeof ageYears === "number" && Number.isFinite(ageYears) && ageYears >= 0
+      ? ageYears
+      : calculateAgeYears(birthDate);
+  if (resolved === null) return null;
+  return resolved === 1 ? "1 ano" : `${resolved} anos`;
+}
+
+export function formatAddressSummary(addr: Pick<
+  PatientAddress,
+  "street" | "number" | "complement" | "neighborhood" | "city" | "state" | "zip_code"
+>): string {
+  const streetPart = [
+    addr.street,
+    addr.number ? `, ${addr.number}` : "",
+    addr.complement ? ` (${addr.complement})` : "",
+  ].join("");
+  const locPart = [
+    addr.neighborhood || "",
+    `${addr.city}/${addr.state}`,
+  ]
+    .filter(Boolean)
+    .join(" — ");
+  const cepPart = addr.zip_code ? ` • CEP ${addr.zip_code}` : "";
+  return `${streetPart} — ${locPart}${cepPart}`;
+}
 
 export function calculateIMC(
   weightKg?: number | null,

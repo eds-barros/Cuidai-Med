@@ -21,6 +21,7 @@ from app.core.security import (
     get_current_doctor_in_clinic,
     utc_now,
 )
+from app.core.validators import compute_age_years
 from app.schemas.prescription import (
     PrescriptionCorrectRequest,
     PrescriptionCreateRequest,
@@ -116,6 +117,7 @@ def _to_prescription_response(
         patient_name=prescription.patientNameSnapshot,
         patient_cpf_masked=prescription.patientCpfMaskedSnapshot,
         patient_birth_date=patient_birth_date,
+        patient_age_years=compute_age_years(patient_birth_date),
         items=items,
         content_hash=prescription.contentHash,
         verification_code=prescription.verificationCode,
@@ -641,6 +643,9 @@ async def verify_prescription_public(
     else:
         message = "Receita digital autêntica e íntegra, assinada via provedor ICP-Brasil em nuvem."
 
+    patient_obj = getattr(prescription, "patient", None)
+    patient_age = compute_age_years(getattr(patient_obj, "birthDate", None)) if patient_obj else None
+
     return PublicPrescriptionVerificationResponse(
         valid=sig_valid,
         status=str(prescription.status),
@@ -650,6 +655,7 @@ async def verify_prescription_public(
         doctor_crm_uf=prescription.doctorCrmUfSnapshot,
         patient_name=prescription.patientNameSnapshot,
         patient_cpf_masked=prescription.patientCpfMaskedSnapshot,
+        patient_age_years=patient_age,
         issued_at=ensure_utc(prescription.issuedAt),
         signed_at=ensure_utc(prescription.signedAt),
         signature_provider=prescription.signatureProvider,

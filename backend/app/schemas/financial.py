@@ -119,6 +119,7 @@ class FinancialEntryResponse(BaseModel):
     appointment_id: str | None = None
     patient_id: str | None = None
     patient_name: str | None = None
+    patient_age_years: int | None = None
     notes: str | None = None
     cancel_reason: str | None = None
     cancelled_at: datetime | None = None

@@ -26,6 +26,7 @@ import { ApiError, apiFetch } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import {
   APPOINTMENT_STATUS_META,
+  formatAgeBR,
   formatDateBR,
   formatTimeBR,
   PROCEDURE_CATEGORY_LABELS,
@@ -479,14 +480,19 @@ function AgendaContent() {
                           )}
                         </div>
 
-                        <h4 className="text-base font-semibold text-slate-900">
+                        <h4 className="flex flex-wrap items-center gap-2 text-base font-semibold text-slate-900">
                           <Link
                             href={`/pacientes/${appt.patient_id}`}
                             className="hover:text-brand-700 hover:underline"
                           >
                             {appt.patient_name}
                           </Link>
-                          <span className="ml-2 text-xs font-normal text-slate-500">
+                          {formatAgeBR(appt.patient_age_years, appt.patient_birth_date) && (
+                            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700">
+                              {formatAgeBR(appt.patient_age_years, appt.patient_birth_date)}
+                            </span>
+                          )}
+                          <span className="text-xs font-normal text-slate-500">
                             {appt.patient_phone}
                           </span>
                         </h4>
@@ -1101,11 +1107,15 @@ function AgendaContent() {
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
             >
               <option value="">Selecione um paciente</option>
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — CPF {p.cpf}
-                </option>
-              ))}
+              {patients.map((p) => {
+                const ageLabel = formatAgeBR(p.age_years, p.birth_date);
+                return (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                    {ageLabel ? ` (${ageLabel})` : ""} — CPF {p.cpf}
+                  </option>
+                );
+              })}
             </select>
           </div>
 

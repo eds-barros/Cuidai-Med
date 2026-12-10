@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, Query
 
 from app.core.database import get_db
 from app.core.security import ClinicContext, ensure_utc, get_clinic_context
+from app.core.validators import compute_age_years
 from app.schemas.dashboard import (
     DashboardAgendaMetrics,
     DashboardAlertItem,
@@ -241,6 +242,11 @@ async def get_dashboard_overview(
                 status=str(appt.status),
                 patient_id=appt.patientId,
                 patient_name=pat_obj.name if pat_obj else "Paciente",
+                patient_age_years=(
+                    compute_age_years(getattr(pat_obj, "birthDate", None))
+                    if pat_obj
+                    else None
+                ),
                 doctor_name=doc_obj.name if doc_obj else None,
                 doctor_specialty=doc_obj.specialty if doc_obj else None,
                 procedure_name=proc_obj.name if proc_obj else None,

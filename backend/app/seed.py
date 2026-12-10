@@ -236,6 +236,56 @@ async def seed_with_db(db: Any) -> None:
         }
     )
 
+    # Endereços de demonstração (múltiplos endereços por paciente: residencial, trabalho etc.)
+    await db.patientaddress.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "addressType": "RESIDENCIAL",
+            "label": "Residencial",
+            "zipCode": "01415-001",
+            "street": "Rua Bela Cintra",
+            "number": "1420",
+            "complement": "Apto 82",
+            "neighborhood": "Consolação",
+            "city": "São Paulo",
+            "state": "SP",
+            "isPrimary": True,
+        }
+    )
+    await db.patientaddress.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "addressType": "TRABALHO",
+            "label": "Trabalho",
+            "zipCode": "01310-100",
+            "street": "Av. Paulista",
+            "number": "1374",
+            "complement": "12º andar - Conj. 1204",
+            "neighborhood": "Bela Vista",
+            "city": "São Paulo",
+            "state": "SP",
+            "isPrimary": False,
+        }
+    )
+    await db.patientaddress.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_joao.id,
+            "addressType": "RESIDENCIAL",
+            "label": "Residencial",
+            "zipCode": "05422-001",
+            "street": "Rua dos Pinheiros",
+            "number": "680",
+            "complement": "Casa 2",
+            "neighborhood": "Pinheiros",
+            "city": "São Paulo",
+            "state": "SP",
+            "isPrimary": True,
+        }
+    )
+
     # Consultas (uma realizada no passado, uma confirmada hoje e uma agendada amanhã)
     brt = timezone(timedelta(hours=-3))
     now_brt = datetime.now(brt)
