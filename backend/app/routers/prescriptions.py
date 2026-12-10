@@ -14,6 +14,7 @@ from app.core.audit import record_audit
 from app.core.config import get_settings
 from app.core.crypto import decrypt_json, decrypt_text, encrypt_json, mask_cpf
 from app.core.database import get_db
+from app.core.rate_limit import rate_limit
 from app.core.security import (
     ClinicContext,
     ensure_utc,
@@ -153,8 +154,14 @@ async def list_prescriptions(
         where["status"] = status_filter
 
     # Secretária só visualiza receitas já assinadas/substituídas (para entrega ao paciente - RN-53)
-    if ctx.role == "SECRETARIA" and not status_filter:
-        where["status"] = {"in": ["ASSINADA", "SUBSTITUIDA"]}
+    if ctx.role == "SECRETARIA":
+        if status_filter == "RASCUNHO":
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Receitas em rascunho não ficam disponíveis antes da assinatura do médico (RN-53).",
+            )
+        if not status_filter:
+            where["status"] = {"in": ["ASSINADA", "SUBSTITUIDA"]}
 
     prescriptions = await db.prescription.find_many(
         where=where,
@@ -584,6 +591,7 @@ async def get_patient_shareable_prescription(
     "/verify/{verification_code}",
     response_model=PublicPrescriptionVerificationResponse,
     summary="Verificar autenticidade de receita assinada via código / QR Code (RN-55)",
+    dependencies=[Depends(rate_limit("public_verify", limit=30, window_seconds=60))],
 )
 async def verify_prescription_public(
     verification_code: str,

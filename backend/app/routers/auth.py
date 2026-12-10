@@ -9,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response, status
 from app.core.audit import record_audit
 from app.core.database import get_db
 from app.core.procedures_defaults import seed_default_procedures_for_clinic
+from app.core.rate_limit import rate_limit
 from app.core.specialties_defaults import seed_default_specialties_for_clinic
 from app.core.security import (
     create_access_token,
@@ -31,6 +32,9 @@ from app.schemas.auth import (
 )
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
+
+# Hash Argon2id fictício usado quando o e-mail não existe (mitiga timing side-channel no login)
+_DUMMY_PASSWORD_HASH = hash_password("cuidaimed-dummy-timing-shield-2026")
 
 
 def _build_user_profile(user: Any) -> UserProfileResponse:
@@ -60,6 +64,7 @@ def _build_user_profile(user: Any) -> UserProfileResponse:
     response_model=TokenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Criar nova conta com clínica inicial e usuário Gestor",
+    dependencies=[Depends(rate_limit("auth_register", limit=15, window_seconds=60))],
 )
 async def register_account(
     payload: RegisterAccountRequest,
@@ -124,14 +129,25 @@ async def register_account(
     )
 
 
-@router.post("/login", response_model=TokenResponse, summary="Autenticar usuário")
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    summary="Autenticar usuário",
+    dependencies=[Depends(rate_limit("auth_login", limit=20, window_seconds=60))],
+)
 async def login(payload: LoginRequest, db: Any = Depends(get_db)) -> TokenResponse:
     email_normalized = payload.email.strip().lower()
     user = await db.user.find_unique(
         where={"email": email_normalized},
         include={"memberships": {"include": {"clinic": True}}, "doctorProfile": True},
     )
-    if not user or not user.isActive or not verify_password(payload.password, user.passwordHash):
+    if not user:
+        verify_password(payload.password, _DUMMY_PASSWORD_HASH)
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="E-mail ou senha inválidos.",
+        )
+    if not user.isActive or not verify_password(payload.password, user.passwordHash):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="E-mail ou senha inválidos.",
@@ -153,16 +169,27 @@ async def login(payload: LoginRequest, db: Any = Depends(get_db)) -> TokenRespon
     "/refresh",
     response_model=TokenResponse,
     summary="Renovar access token via refresh token (com rotação)",
+    dependencies=[Depends(rate_limit("auth_refresh", limit=30, window_seconds=60))],
 )
 async def refresh_tokens(
     payload: RefreshRequest, db: Any = Depends(get_db)
 ) -> TokenResponse:
     token_hash = hash_token(payload.refresh_token)
     stored = await db.refreshtoken.find_unique(where={"tokenHash": token_hash})
-    if not stored or stored.revokedAt is not None:
+    if not stored:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Refresh token inválido ou revogado.",
+        )
+    if stored.revokedAt is not None:
+        # Detecção de reuso de refresh token rotacionado: revoga todas as sessões ativas do usuário
+        await db.refreshtoken.update_many(
+            where={"userId": stored.userId, "revokedAt": None},
+            data={"revokedAt": utc_now()},
+        )
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Refresh token inválido ou revogado. Por segurança, todas as sessões foram encerradas.",
         )
     if ensure_utc(stored.expiresAt) <= utc_now():
         raise HTTPException(

@@ -698,6 +698,9 @@ async def send_appointment_reminder(
     db: Any = Depends(get_db),
 ) -> ReminderDispatchResponse:
     appt = await _load_appointment(db, appointment_id, ctx.clinic_id)
+    _check_doctor_ownership_if_medico(
+        ctx, appt.doctor, str(getattr(appt, "type", "CONSULTA"))
+    )
     if str(appt.status) not in ("AGENDADA", "CONFIRMADA"):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,

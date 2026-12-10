@@ -305,6 +305,19 @@ async def update_clinic_member(
 
     data: dict[str, Any] = {}
     if payload.role is not None:
+        if (
+            membership.userId == ctx.user.id
+            and str(membership.role) == "GESTOR"
+            and payload.role != "GESTOR"
+        ):
+            other_gestors = await db.clinicmembership.count(
+                where={"clinicId": ctx.clinic_id, "role": "GESTOR", "isActive": True}
+            )
+            if other_gestors <= 1:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Não é possível alterar o próprio perfil sendo o único Gestor ativo da clínica.",
+                )
         data["role"] = payload.role
     if payload.is_active is not None:
         if not payload.is_active and membership.userId == ctx.user.id:
@@ -320,6 +333,15 @@ async def update_clinic_member(
         data=data,
         include={"user": True},
     )
+    if payload.is_active is False:
+        remaining_memberships = await db.clinicmembership.count(
+            where={"userId": membership.userId, "isActive": True}
+        )
+        if remaining_memberships == 0:
+            await db.refreshtoken.update_many(
+                where={"userId": membership.userId, "revokedAt": None},
+                data={"revokedAt": utc_now()},
+            )
     await record_audit(
         db,
         clinic_id=ctx.clinic_id,

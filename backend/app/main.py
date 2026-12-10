@@ -28,6 +28,7 @@ from app.routers import (
 
 def create_app(*, manage_db_lifecycle: bool = True) -> FastAPI:
     settings = get_settings()
+    settings.validate_production_security()
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
@@ -46,6 +47,9 @@ def create_app(*, manage_db_lifecycle: bool = True) -> FastAPI:
             "API REST multi-clínica do CuidaíMed para gestão de médicos, pacientes, "
             "agenda de consultas, prontuário eletrônico mínimo e receita digital ICP-Brasil."
         ),
+        docs_url=None if settings.is_production else "/docs",
+        redoc_url=None if settings.is_production else "/redoc",
+        openapi_url=None if settings.is_production else "/openapi.json",
         lifespan=lifespan,
     )
 
@@ -53,8 +57,8 @@ def create_app(*, manage_db_lifecycle: bool = True) -> FastAPI:
         CORSMiddleware,
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "X-Clinic-Id", "Accept"],
     )
 
     @app.middleware("http")
@@ -63,7 +67,17 @@ def create_app(*, manage_db_lifecycle: bool = True) -> FastAPI:
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
         response.headers["Cache-Control"] = "no-store"
+        if not request.url.path.startswith(("/docs", "/redoc", "/openapi.json")):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'none'; frame-ancestors 'none'"
+            )
+        if settings.is_production:
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=63072000; includeSubDomains; preload"
+            )
         return response
 
     @app.get("/health", tags=["Saúde"])

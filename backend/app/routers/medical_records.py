@@ -819,7 +819,7 @@ async def update_exam_request_status(
     doctor_ctx: tuple[ClinicContext, Any] = Depends(get_current_doctor_in_clinic),
     db: Any = Depends(get_db),
 ) -> ExamRequestResponse:
-    ctx, _doctor = doctor_ctx
+    ctx, doctor = doctor_ctx
     req = await db.examrequest.find_first(
         where={"id": request_id, "clinicId": ctx.clinic_id}
     )
@@ -828,11 +828,17 @@ async def update_exam_request_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Solicitação de exame não encontrada nesta clínica.",
         )
-    if payload.status == "CANCELADO" and (not payload.cancel_reason or len(payload.cancel_reason.strip()) < 3):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Informe o motivo do cancelamento.",
-        )
+    if payload.status == "CANCELADO":
+        if req.authorDoctorId != doctor.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Somente o médico autor pode cancelar esta solicitação de exame.",
+            )
+        if not payload.cancel_reason or len(payload.cancel_reason.strip()) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Informe o motivo do cancelamento.",
+            )
     updated = await db.examrequest.update(
         where={"id": req.id},
         data={
@@ -956,7 +962,7 @@ async def update_referral_status(
     doctor_ctx: tuple[ClinicContext, Any] = Depends(get_current_doctor_in_clinic),
     db: Any = Depends(get_db),
 ) -> ClinicalReferralResponse:
-    ctx, _doctor = doctor_ctx
+    ctx, doctor = doctor_ctx
     ref = await db.clinicalreferral.find_first(
         where={"id": referral_id, "clinicId": ctx.clinic_id}
     )
@@ -965,11 +971,17 @@ async def update_referral_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Encaminhamento não encontrado nesta clínica.",
         )
-    if payload.status == "CANCELADO" and (not payload.cancel_reason or len(payload.cancel_reason.strip()) < 3):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Informe o motivo do cancelamento.",
-        )
+    if payload.status == "CANCELADO":
+        if ref.authorDoctorId != doctor.id:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Somente o médico autor pode cancelar este encaminhamento.",
+            )
+        if not payload.cancel_reason or len(payload.cancel_reason.strip()) < 3:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Informe o motivo do cancelamento.",
+            )
     updated = await db.clinicalreferral.update(
         where={"id": ref.id},
         data={

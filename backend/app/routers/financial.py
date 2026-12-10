@@ -346,6 +346,11 @@ async def update_financial_entry(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Lançamento cancelado não pode ser editado (RN-03).",
         )
+    if str(entry.status) == "QUITADO":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Lançamento já quitado não pode ser alterado. Cancele com motivo se necessário (RN-03).",
+        )
 
     data: dict[str, Any] = {}
     if payload.category is not None:

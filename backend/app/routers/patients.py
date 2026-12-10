@@ -370,6 +370,11 @@ async def update_patient(
     if payload.email is not None:
         data["email"] = payload.email.strip().lower()
     if payload.is_active is not None:
+        if ctx.role not in ("GESTOR", "SECRETARIA"):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Somente Gestor ou Secretária podem ativar ou inativar o cadastro do paciente.",
+            )
         data["isActive"] = payload.is_active
         data["deactivatedAt"] = None if payload.is_active else utc_now()
 

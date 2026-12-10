@@ -452,10 +452,24 @@ async def _deactivate_doctor_impl(
         data={"isActive": False, "deactivatedAt": now},
     )
 
+    doctor = link.doctor
+    if doctor.userId:
+        await db.clinicmembership.update_many(
+            where={"clinicId": ctx.clinic_id, "userId": doctor.userId, "isActive": True},
+            data={"isActive": False, "deactivatedAt": now},
+        )
+        remaining_memberships = await db.clinicmembership.count(
+            where={"userId": doctor.userId, "isActive": True}
+        )
+        if remaining_memberships == 0:
+            await db.refreshtoken.update_many(
+                where={"userId": doctor.userId, "revokedAt": None},
+                data={"revokedAt": now},
+            )
+
     other_active_links = await db.clinicdoctor.count(
         where={"doctorId": doctor_id, "isActive": True}
     )
-    doctor = link.doctor
     if other_active_links == 0:
         doctor = await db.doctor.update(
             where={"id": doctor_id},

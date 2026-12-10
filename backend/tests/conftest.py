@@ -8,6 +8,7 @@ import pytest_asyncio
 
 from app.core.database import get_db
 from app.core.dev_memory_db import InMemoryPrisma
+from app.core.rate_limit import get_rate_limiter
 from app.main import create_app
 
 FakePrisma = InMemoryPrisma
@@ -15,6 +16,7 @@ FakePrisma = InMemoryPrisma
 
 @pytest.fixture
 def fake_db() -> InMemoryPrisma:
+    get_rate_limiter().reset()
     return InMemoryPrisma()
 
 
