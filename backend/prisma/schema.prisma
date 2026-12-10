@@ -113,6 +113,41 @@ enum PaymentMethod {
   OUTRO
 }
 
+enum ClinicalDocumentType {
+  ATESTADO_MEDICO
+  DECLARACAO_COMPARECIMENTO
+  LAUDO_RELATORIO
+  OUTRO
+}
+
+enum ClinicalDocumentStatus {
+  EMITIDO
+  CANCELADO
+}
+
+enum ExamRequestUrgency {
+  ROTINA
+  URGENTE
+}
+
+enum ExamRequestStatus {
+  SOLICITADO
+  REALIZADO
+  CANCELADO
+}
+
+enum ReferralPriority {
+  ROTINA
+  PRIORITARIO
+  URGENCIA
+}
+
+enum ReferralStatus {
+  ATIVO
+  CONCLUIDO
+  CANCELADO
+}
+
 model Account {
   id            String    @id @default(uuid())
   name          String
@@ -148,10 +183,14 @@ model Clinic {
   procedures       Procedure[]
   patients         Patient[]
   appointments     Appointment[]
-  medicalRecords   MedicalRecord[]
-  prescriptions    Prescription[]
-  financialEntries FinancialEntry[]
-  auditLogs        AuditLog[]
+  medicalRecords        MedicalRecord[]
+  patientHealthSummaries PatientHealthSummary[]
+  clinicalDocuments     ClinicalDocument[]
+  examRequests          ExamRequest[]
+  clinicalReferrals     ClinicalReferral[]
+  prescriptions         Prescription[]
+  financialEntries      FinancialEntry[]
+  auditLogs             AuditLog[]
 
   @@index([accountId])
   @@map("clinics")
@@ -249,10 +288,13 @@ model Doctor {
 
   account        Account         @relation(fields: [accountId], references: [id])
   user           User?           @relation(fields: [userId], references: [id])
-  clinicDoctors  ClinicDoctor[]
-  appointments   Appointment[]
-  medicalRecords MedicalRecord[]
-  prescriptions  Prescription[]
+  clinicDoctors     ClinicDoctor[]
+  appointments      Appointment[]
+  medicalRecords    MedicalRecord[]
+  clinicalDocuments ClinicalDocument[]
+  examRequests      ExamRequest[]
+  clinicalReferrals ClinicalReferral[]
+  prescriptions     Prescription[]
 
   @@unique([crm, crmUf])
   @@index([accountId])
@@ -295,11 +337,15 @@ model Patient {
   createdAt     DateTime  @default(now()) @map("created_at")
   updatedAt     DateTime  @updatedAt @map("updated_at")
 
-  clinic           Clinic           @relation(fields: [clinicId], references: [id])
-  appointments     Appointment[]
-  medicalRecords   MedicalRecord[]
-  prescriptions    Prescription[]
-  financialEntries FinancialEntry[]
+  clinic            Clinic                @relation(fields: [clinicId], references: [id])
+  appointments      Appointment[]
+  medicalRecords    MedicalRecord[]
+  healthSummary     PatientHealthSummary?
+  clinicalDocuments ClinicalDocument[]
+  examRequests      ExamRequest[]
+  clinicalReferrals ClinicalReferral[]
+  prescriptions     Prescription[]
+  financialEntries  FinancialEntry[]
 
   @@unique([clinicId, cpfHash])
   @@index([clinicId])
@@ -359,9 +405,12 @@ model Appointment {
   createdBy     User           @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
   confirmedBy   User?          @relation("AppointmentConfirmedBy", fields: [confirmedById], references: [id])
   cancelledBy      User?            @relation("AppointmentCancelledBy", fields: [cancelledById], references: [id])
-  medicalRecord    MedicalRecord?
-  prescriptions    Prescription[]
-  financialEntries FinancialEntry[]
+  medicalRecord     MedicalRecord?
+  clinicalDocuments ClinicalDocument[]
+  examRequests      ExamRequest[]
+  clinicalReferrals ClinicalReferral[]
+  prescriptions     Prescription[]
+  financialEntries  FinancialEntry[]
 
   @@index([clinicId, startTime])
   @@index([doctorId, startTime, endTime])
@@ -405,6 +454,110 @@ model MedicalRecordVersion {
   @@unique([medicalRecordId, versionNumber])
   @@index([medicalRecordId])
   @@map("medical_record_versions")
+}
+
+model PatientHealthSummary {
+  id               String   @id @default(uuid())
+  clinicId         String   @map("clinic_id")
+  patientId        String   @unique @map("patient_id")
+  summaryEncrypted String   @map("summary_encrypted") @db.Text
+  version          Int      @default(1)
+  updatedByUserId  String   @map("updated_by_user_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  clinic  Clinic  @relation(fields: [clinicId], references: [id])
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  @@index([clinicId, patientId])
+  @@map("patient_health_summaries")
+}
+
+model ClinicalDocument {
+  id                       String                 @id @default(uuid())
+  clinicId                 String                 @map("clinic_id")
+  patientId                String                 @map("patient_id")
+  appointmentId            String?                @map("appointment_id")
+  authorDoctorId           String                 @map("author_doctor_id")
+  documentType             ClinicalDocumentType   @map("document_type")
+  title                    String
+  contentEncrypted         String                 @map("content_encrypted") @db.Text
+  doctorNameSnapshot       String                 @map("doctor_name_snapshot")
+  doctorCrmSnapshot        String                 @map("doctor_crm_snapshot")
+  doctorCrmUfSnapshot      String                 @map("doctor_crm_uf_snapshot") @db.VarChar(2)
+  patientNameSnapshot      String                 @map("patient_name_snapshot")
+  patientCpfMaskedSnapshot String                 @map("patient_cpf_masked_snapshot")
+  status                   ClinicalDocumentStatus @default(EMITIDO)
+  cancelReason             String?                @map("cancel_reason") @db.Text
+  issuedAt                 DateTime               @default(now()) @map("issued_at")
+  createdAt                DateTime               @default(now()) @map("created_at")
+  updatedAt                DateTime               @updatedAt @map("updated_at")
+
+  clinic       Clinic       @relation(fields: [clinicId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  authorDoctor Doctor       @relation(fields: [authorDoctorId], references: [id])
+
+  @@index([clinicId, patientId, issuedAt])
+  @@map("clinical_documents")
+}
+
+model ExamRequest {
+  id                       String             @id @default(uuid())
+  clinicId                 String             @map("clinic_id")
+  patientId                String             @map("patient_id")
+  appointmentId            String?            @map("appointment_id")
+  authorDoctorId           String             @map("author_doctor_id")
+  urgency                  ExamRequestUrgency @default(ROTINA)
+  contentEncrypted         String             @map("content_encrypted") @db.Text
+  doctorNameSnapshot       String             @map("doctor_name_snapshot")
+  doctorCrmSnapshot        String             @map("doctor_crm_snapshot")
+  doctorCrmUfSnapshot      String             @map("doctor_crm_uf_snapshot") @db.VarChar(2)
+  patientNameSnapshot      String             @map("patient_name_snapshot")
+  patientCpfMaskedSnapshot String             @map("patient_cpf_masked_snapshot")
+  status                   ExamRequestStatus  @default(SOLICITADO)
+  cancelReason             String?            @map("cancel_reason") @db.Text
+  issuedAt                 DateTime           @default(now()) @map("issued_at")
+  createdAt                DateTime           @default(now()) @map("created_at")
+  updatedAt                DateTime           @updatedAt @map("updated_at")
+
+  clinic       Clinic       @relation(fields: [clinicId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  authorDoctor Doctor       @relation(fields: [authorDoctorId], references: [id])
+
+  @@index([clinicId, patientId, issuedAt])
+  @@map("exam_requests")
+}
+
+model ClinicalReferral {
+  id                       String           @id @default(uuid())
+  clinicId                 String           @map("clinic_id")
+  patientId                String           @map("patient_id")
+  appointmentId            String?          @map("appointment_id")
+  authorDoctorId           String           @map("author_doctor_id")
+  targetSpecialty          String           @map("target_specialty")
+  targetService            String           @map("target_service")
+  priority                 ReferralPriority @default(ROTINA)
+  contentEncrypted         String           @map("content_encrypted") @db.Text
+  doctorNameSnapshot       String           @map("doctor_name_snapshot")
+  doctorCrmSnapshot        String           @map("doctor_crm_snapshot")
+  doctorCrmUfSnapshot      String           @map("doctor_crm_uf_snapshot") @db.VarChar(2)
+  patientNameSnapshot      String           @map("patient_name_snapshot")
+  patientCpfMaskedSnapshot String           @map("patient_cpf_masked_snapshot")
+  status                   ReferralStatus   @default(ATIVO)
+  cancelReason             String?          @map("cancel_reason") @db.Text
+  issuedAt                 DateTime         @default(now()) @map("issued_at")
+  createdAt                DateTime         @default(now()) @map("created_at")
+  updatedAt                DateTime         @updatedAt @map("updated_at")
+
+  clinic       Clinic       @relation(fields: [clinicId], references: [id])
+  patient      Patient      @relation(fields: [patientId], references: [id])
+  appointment  Appointment? @relation(fields: [appointmentId], references: [id])
+  authorDoctor Doctor       @relation(fields: [authorDoctorId], references: [id])
+
+  @@index([clinicId, patientId, issuedAt])
+  @@map("clinical_referrals")
 }
 
 model Prescription {

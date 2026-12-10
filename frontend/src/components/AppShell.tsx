@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
   CalendarDays,
+  ClipboardList,
   FileSignature,
   FlaskConical,
   LogOut,
@@ -28,6 +29,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const navItems = [
     { href: "/agenda", label: "Agenda", icon: CalendarDays, visible: true },
     { href: "/pacientes", label: "Pacientes", icon: Users, visible: true },
+    {
+      href: "/prontuario",
+      label: "Prontuário (PEP)",
+      icon: ClipboardList,
+      visible: role === "MEDICO",
+    },
     { href: "/medicos", label: "Médicos", icon: Stethoscope, visible: true },
     { href: "/especialidades", label: "Especialidades", icon: Tags, visible: true },
     { href: "/procedimentos", label: "Procedimentos", icon: FlaskConical, visible: true },

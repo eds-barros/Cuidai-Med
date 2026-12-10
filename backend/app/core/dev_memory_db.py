@@ -225,6 +225,38 @@ class InMemoryPrisma:
         self.medicalrecordversion = InMemoryTable(
             self, "medicalrecordversion", {"changeReason": None}
         )
+        self.patienthealthsummary = InMemoryTable(
+            self, "patienthealthsummary", {"version": 1}
+        )
+        self.clinicaldocument = InMemoryTable(
+            self,
+            "clinicaldocument",
+            {
+                "appointmentId": None,
+                "status": "EMITIDO",
+                "cancelReason": None,
+            },
+        )
+        self.examrequest = InMemoryTable(
+            self,
+            "examrequest",
+            {
+                "appointmentId": None,
+                "urgency": "ROTINA",
+                "status": "SOLICITADO",
+                "cancelReason": None,
+            },
+        )
+        self.clinicalreferral = InMemoryTable(
+            self,
+            "clinicalreferral",
+            {
+                "appointmentId": None,
+                "priority": "ROTINA",
+                "status": "ATIVO",
+                "cancelReason": None,
+            },
+        )
         self.prescription = InMemoryTable(
             self,
             "prescription",

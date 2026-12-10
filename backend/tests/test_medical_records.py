@@ -234,3 +234,95 @@ async def test_medical_record_rules_versioning_rbac_encryption_and_audit(client,
     ).json()
     actions = {log["action"] for log in logs}
     assert {"CREATE", "UPDATE", "READ"}.issubset(actions)
+
+    # PEP completo: resumo longitudinal (problemas/alergias/intervenções), atestado, exames e encaminhamento
+    summary_put = await client.put(
+        f"/api/v1/medical-records/patient/{patient['id']}/summary",
+        headers=auth_headers(doc1_token, clinic_id),
+        json={
+            "blood_type": "A+",
+            "problems": [{"name": "Hipertensão arterial", "code": "I10", "status": "ATIVO"}],
+            "allergies": [{"substance": "Dipirona", "reaction": "Rash cutâneo", "severity": "GRAVE"}],
+            "current_interventions": [{"name": "Losartana 50mg", "type": "MEDICAMENTO", "dosage_or_frequency": "1x/dia"}],
+            "clinical_background": "Sem cirurgias prévias.",
+        },
+    )
+    assert summary_put.status_code == 200
+    assert summary_put.json()["version"] == 1
+    assert summary_put.json()["summary"]["allergies"][0]["substance"] == "Dipirona"
+
+    # Atestado médico emitido pelo médico (criptografado em repouso)
+    doc_emit = await client.post(
+        f"/api/v1/medical-records/patient/{patient['id']}/documents",
+        headers=auth_headers(doc1_token, clinic_id),
+        json={
+            "appointment_id": appt["id"],
+            "document_type": "ATESTADO_MEDICO",
+            "title": "Atestado de Afastamento",
+            "body_text": "Atesto necessidade de repouso domiciliar por 2 dias.",
+            "days_off": 2,
+            "cid_code": "J06.9",
+            "cid_authorized": True,
+        },
+    )
+    assert doc_emit.status_code == 201
+    assert doc_emit.json()["cid_code"] == "J06.9"
+    assert fake_db.clinicaldocument.rows[0]["contentEncrypted"].startswith("v1:")
+
+    # Solicitação de exames complementares
+    exam_req = await client.post(
+        f"/api/v1/medical-records/patient/{patient['id']}/exam-requests",
+        headers=auth_headers(doc1_token, clinic_id),
+        json={
+            "appointment_id": appt["id"],
+            "urgency": "ROTINA",
+            "clinical_indication": "Avaliação infecciosa",
+            "exams": [{"name": "Hemograma Completo", "preparation_notes": "Jejum 8h"}],
+        },
+    )
+    assert exam_req.status_code == 201
+    assert len(exam_req.json()["exams"]) == 1
+
+    # Encaminhamento para rede de atenção à saúde
+    ref = await client.post(
+        f"/api/v1/medical-records/patient/{patient['id']}/referrals",
+        headers=auth_headers(doc1_token, clinic_id),
+        json={
+            "appointment_id": appt["id"],
+            "target_specialty": "Pneumologia",
+            "target_service": "Ambulatório de Especialidades Regional",
+            "priority": "PRIORITARIO",
+            "reason": "Tosse persistente para investigação",
+            "clinical_summary": "Tosse seca há 5 dias, sem melhora inicial.",
+            "diagnostic_hypothesis": "IVAS / Hiperreatividade brônquica",
+        },
+    )
+    assert ref.status_code == 201
+    assert ref.json()["target_specialty"] == "Pneumologia"
+
+    # Secretária e Gestor bloqueados também nos novos recursos do PEP (RN-13 / RN-64)
+    for tok in (sec_token, gestor_token):
+        assert (
+            await client.get(
+                f"/api/v1/medical-records/patient/{patient['id']}/summary",
+                headers=auth_headers(tok, clinic_id),
+            )
+        ).status_code == 403
+        assert (
+            await client.get(
+                f"/api/v1/medical-records/patient/{patient['id']}/documents",
+                headers=auth_headers(tok, clinic_id),
+            )
+        ).status_code == 403
+        assert (
+            await client.get(
+                f"/api/v1/medical-records/patient/{patient['id']}/exam-requests",
+                headers=auth_headers(tok, clinic_id),
+            )
+        ).status_code == 403
+        assert (
+            await client.get(
+                f"/api/v1/medical-records/patient/{patient['id']}/referrals",
+                headers=auth_headers(tok, clinic_id),
+            )
+        ).status_code == 403

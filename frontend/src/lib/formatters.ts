@@ -1,6 +1,7 @@
 import type {
   AppointmentStatus,
   ClinicRole,
+  ClinicalDocumentType,
   FinancialCategory,
   PaymentMethod,
   PrescriptionStatus,
@@ -162,6 +163,24 @@ export function parseBRLToCents(raw: string): number {
   const parsed = Number(normalized);
   if (!Number.isFinite(parsed) || parsed <= 0) return 0;
   return Math.round(parsed * 100);
+}
+
+export const CLINICAL_DOCUMENT_TYPE_LABELS: Record<ClinicalDocumentType, string> = {
+  ATESTADO_MEDICO: "Atestado Médico",
+  DECLARACAO_COMPARECIMENTO: "Declaração de Comparecimento",
+  LAUDO_RELATORIO: "Laudo / Relatório Clínico",
+  OUTRO: "Outro Documento Clínico",
+};
+
+export function calculateIMC(
+  weightKg?: number | null,
+  heightCm?: number | null
+): string | null {
+  if (!weightKg || !heightCm || heightCm <= 0) return null;
+  const hMeters = heightCm / 100;
+  const imc = weightKg / (hMeters * hMeters);
+  if (!Number.isFinite(imc)) return null;
+  return imc.toFixed(1).replace(".", ",");
 }
 
 export function formatBRL(value: number): string {

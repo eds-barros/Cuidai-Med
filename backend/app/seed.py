@@ -350,12 +350,153 @@ async def seed_with_db(db: Any) -> None:
             "contentEncrypted": encrypt_json(
                 {
                     "chief_complaint": "Cefaleia tensional há 3 dias.",
-                    "clinical_notes": "PA 120x80 mmHg, FC 72 bpm, afebril, exame neurológico sem alterações.",
+                    "clinical_notes": "Paciente refere dor frontal em aperto de intensidade moderada, piora ao final do dia. Nega febre, náuseas ou alterações visuais.",
+                    "physical_exam": "BEG, corada, hidratada, anictérica. Ausculta cardiopulmonar sem ruídos adventícios. Exame neurológico sumário sem déficits focais.",
+                    "vital_signs": {
+                        "blood_pressure": "120/80 mmHg",
+                        "heart_rate_bpm": 72,
+                        "respiratory_rate_rpm": 16,
+                        "temperature_c": 36.5,
+                        "oxygen_saturation_pct": 99,
+                        "weight_kg": 64.5,
+                        "height_cm": 165.0,
+                        "capillary_glucose_mg_dl": 92,
+                    },
+                    "cid_code": "G44.2",
                     "assessment": "Cefaleia tensional primária.",
-                    "plan": "Analgesia sintomática, hidratação e retorno em 15 dias se persistir.",
+                    "plan": "Analgesia sintomática, hidratação, higiene do sono e retorno em 15 dias se persistir.",
                 }
             ),
             "changeReason": "Registro inicial da consulta",
+        }
+    )
+
+    # Resumo longitudinal (problemas ativos, alergias e intervenções atuais)
+    await db.patienthealthsummary.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "version": 1,
+            "updatedByUserId": medico_user.id,
+            "summaryEncrypted": encrypt_json(
+                {
+                    "blood_type": "O+",
+                    "problems": [
+                        {
+                            "name": "Cefaleia tensional recorrente",
+                            "code": "G44.2",
+                            "status": "ATIVO",
+                            "onset_date": "2026-10-01",
+                            "notes": "Associada a sobrecarga ocupacional.",
+                        },
+                        {
+                            "name": "Rinite alérgica leve",
+                            "code": "J30.4",
+                            "status": "ATIVO",
+                            "onset_date": "2024-03-10",
+                            "notes": "Crises sazonais controladas.",
+                        },
+                    ],
+                    "allergies": [
+                        {
+                            "substance": "Penicilina / Amoxicilina",
+                            "reaction": "Urticária generalizada",
+                            "severity": "GRAVE",
+                        }
+                    ],
+                    "current_interventions": [
+                        {
+                            "name": "Fisioterapia cervical e alongamentos",
+                            "type": "TERAPIA",
+                            "dosage_or_frequency": "2x por semana",
+                            "notes": "Prevenção de cefaleia tensional.",
+                        }
+                    ],
+                    "clinical_background": "Sem cirurgias prévias. Histórico familiar materno de hipertensão arterial sistêmica.",
+                }
+            ),
+        }
+    )
+
+    # Documento clínico (Declaração de Comparecimento), Solicitação de Exames e Encaminhamento RAS
+    cpf_maria_masked = mask_cpf(cpf_maria)
+    await db.clinicaldocument.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "appointmentId": appt_realizada.id,
+            "authorDoctorId": dr_ricardo.id,
+            "documentType": "DECLARACAO_COMPARECIMENTO",
+            "title": "Declaração de Comparecimento à Consulta Médica",
+            "contentEncrypted": encrypt_json(
+                {
+                    "body_text": "Declaro para os devidos fins que a paciente Maria Eduarda Oliveira compareceu a atendimento médico nesta unidade no período matutino.",
+                    "days_off": 0,
+                    "cid_code": None,
+                    "cid_authorized": False,
+                }
+            ),
+            "doctorNameSnapshot": dr_ricardo.name,
+            "doctorCrmSnapshot": dr_ricardo.crm,
+            "doctorCrmUfSnapshot": dr_ricardo.crmUf,
+            "patientNameSnapshot": patient_maria.name,
+            "patientCpfMaskedSnapshot": cpf_maria_masked,
+            "issuedAt": past_day.astimezone(timezone.utc),
+        }
+    )
+    await db.examrequest.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "appointmentId": appt_realizada.id,
+            "authorDoctorId": dr_ricardo.id,
+            "urgency": "ROTINA",
+            "contentEncrypted": encrypt_json(
+                {
+                    "clinical_indication": "Investigação de rotina para cefaleia recorrente e rastreamento metabólico anual.",
+                    "exams": [
+                        {
+                            "name": "Exame de Sangue (Hemograma Completo)",
+                            "preparation_notes": "Jejum de 8 horas.",
+                        },
+                        {
+                            "name": "Glicemia em Jejum",
+                            "preparation_notes": "Jejum de 8 a 12 horas.",
+                        },
+                    ],
+                    "notes": "Trazer resultados na consulta de retorno.",
+                }
+            ),
+            "doctorNameSnapshot": dr_ricardo.name,
+            "doctorCrmSnapshot": dr_ricardo.crm,
+            "doctorCrmUfSnapshot": dr_ricardo.crmUf,
+            "patientNameSnapshot": patient_maria.name,
+            "patientCpfMaskedSnapshot": cpf_maria_masked,
+            "issuedAt": past_day.astimezone(timezone.utc),
+        }
+    )
+    await db.clinicalreferral.create(
+        data={
+            "clinicId": clinic_sp.id,
+            "patientId": patient_maria.id,
+            "appointmentId": appt_realizada.id,
+            "authorDoctorId": dr_ricardo.id,
+            "targetSpecialty": "Neurologia",
+            "targetService": "Ambulatório de Especialidades — Rede de Atenção à Saúde",
+            "priority": "ROTINA",
+            "contentEncrypted": encrypt_json(
+                {
+                    "reason": "Avaliação especializada caso cefaleia persista após medidas iniciais.",
+                    "clinical_summary": "Paciente de 38 anos com cefaleia tensional recorrente há 2 meses, exame neurológico normal, sem sinais de alarme.",
+                    "diagnostic_hypothesis": "Cefaleia tensional primária (G44.2).",
+                }
+            ),
+            "doctorNameSnapshot": dr_ricardo.name,
+            "doctorCrmSnapshot": dr_ricardo.crm,
+            "doctorCrmUfSnapshot": dr_ricardo.crmUf,
+            "patientNameSnapshot": patient_maria.name,
+            "patientCpfMaskedSnapshot": cpf_maria_masked,
+            "issuedAt": past_day.astimezone(timezone.utc),
         }
     )
 

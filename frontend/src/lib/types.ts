@@ -173,11 +173,137 @@ export interface ReminderDispatchResult {
   sent_at: string;
 }
 
+export interface VitalSigns {
+  blood_pressure?: string | null;
+  heart_rate_bpm?: number | null;
+  respiratory_rate_rpm?: number | null;
+  temperature_c?: number | null;
+  oxygen_saturation_pct?: number | null;
+  weight_kg?: number | null;
+  height_cm?: number | null;
+  capillary_glucose_mg_dl?: number | null;
+}
+
 export interface ClinicalContent {
   chief_complaint: string;
   clinical_notes: string;
+  physical_exam?: string | null;
+  vital_signs?: VitalSigns | null;
+  cid_code?: string | null;
   assessment?: string | null;
   plan?: string | null;
+}
+
+export interface HealthProblemItem {
+  name: string;
+  code?: string | null;
+  status: "ATIVO" | "RESOLVIDO";
+  onset_date?: string | null;
+  notes?: string | null;
+}
+
+export interface AllergyItem {
+  substance: string;
+  reaction?: string | null;
+  severity: "LEVE" | "MODERADA" | "GRAVE";
+}
+
+export interface CurrentInterventionItem {
+  name: string;
+  type: "MEDICAMENTO" | "TERAPIA" | "ACOMPANHAMENTO";
+  dosage_or_frequency?: string | null;
+  notes?: string | null;
+}
+
+export interface PatientHealthSummaryPayload {
+  blood_type?: string | null;
+  problems: HealthProblemItem[];
+  allergies: AllergyItem[];
+  current_interventions: CurrentInterventionItem[];
+  clinical_background?: string | null;
+}
+
+export interface PatientHealthSummaryResponse {
+  patient_id: string;
+  clinic_id: string;
+  version: number;
+  summary: PatientHealthSummaryPayload;
+  updated_at: string | null;
+}
+
+export type ClinicalDocumentType =
+  | "ATESTADO_MEDICO"
+  | "DECLARACAO_COMPARECIMENTO"
+  | "LAUDO_RELATORIO"
+  | "OUTRO";
+
+export interface ClinicalDocument {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  appointment_id: string | null;
+  author_doctor_id: string;
+  document_type: ClinicalDocumentType;
+  title: string;
+  body_text: string;
+  days_off: number | null;
+  cid_code: string | null;
+  cid_authorized: boolean;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  patient_name: string;
+  patient_cpf_masked: string;
+  status: "EMITIDO" | "CANCELADO";
+  cancel_reason: string | null;
+  issued_at: string;
+}
+
+export interface RequestedExamItem {
+  name: string;
+  preparation_notes?: string | null;
+}
+
+export interface ExamRequest {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  appointment_id: string | null;
+  author_doctor_id: string;
+  urgency: "ROTINA" | "URGENTE";
+  clinical_indication: string;
+  exams: RequestedExamItem[];
+  notes: string | null;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  patient_name: string;
+  patient_cpf_masked: string;
+  status: "SOLICITADO" | "REALIZADO" | "CANCELADO";
+  cancel_reason: string | null;
+  issued_at: string;
+}
+
+export interface ClinicalReferral {
+  id: string;
+  clinic_id: string;
+  patient_id: string;
+  appointment_id: string | null;
+  author_doctor_id: string;
+  target_specialty: string;
+  target_service: string;
+  priority: "ROTINA" | "PRIORITARIO" | "URGENCIA";
+  reason: string;
+  clinical_summary: string;
+  diagnostic_hypothesis: string | null;
+  doctor_name: string;
+  doctor_crm: string;
+  doctor_crm_uf: string;
+  patient_name: string;
+  patient_cpf_masked: string;
+  status: "ATIVO" | "CONCLUIDO" | "CANCELADO";
+  cancel_reason: string | null;
+  issued_at: string;
 }
 
 export interface MedicalRecordVersion {

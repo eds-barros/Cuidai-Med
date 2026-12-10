@@ -29,7 +29,7 @@ Ao executar `docker compose up --build`, os serviços ficam disponíveis nos end
 | **Procedimentos e Exames** | http://localhost:3007/procedimentos | Todos (`GESTOR` edita) | Catálogo de exames (sangue, raio-x, tomografia etc.) agendáveis na agenda |
 | **Área Financeira** | http://localhost:3007/financeiro | `GESTOR` e `SECRETARIA` (a receber) | Contas a Receber (consultas, exames, planos) e Contas a Pagar (materiais, patrimônio, despesas) em BRL |
 | **Cadastro de Pacientes** | http://localhost:3007/pacientes | Todos os perfis | Busca, checagem de duplicidade por CPF e inativação |
-| **Prontuário Eletrônico** | http://localhost:3007/pacientes/{id} | Somente `MEDICO` | Histórico cronológico e versões imutáveis do paciente |
+| **Prontuário Eletrônico (PEP)** | http://localhost:3007/prontuario e `/pacientes/{id}` | Somente `MEDICO` | Resumo de problemas/alergias/intervenções, anamnese, exame objetivo, sinais vitais, prescrições, atestados, exames e encaminhamentos |
 | **Receitas Digitais** | http://localhost:3007/receitas | Todos (`MEDICO` emite/assina) | Rascunho, assinatura ICP-Brasil, QR Code e retificação |
 | **Clínica, Equipe e Auditoria** | http://localhost:3007/clinica | Somente `GESTOR` | Multi-clínica, usuários/perfis, config de lembretes e logs de auditoria |
 | **Verificação Pública de Receita** | http://localhost:3007/verificar-receita/{codigo} | **Público (sem login)** | Validação de autenticidade ICP-Brasil via link ou QR Code (`RN-55`) |
